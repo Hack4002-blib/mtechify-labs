@@ -231,7 +231,7 @@
     { service_key: 'video_editing', service_name: 'Video Editing & Reels', description: 'High-retention Reels, TikToks, YouTube Shorts, and Meta Ad videos with Urdu/English captions, SFX, and crisp pacing.', icon: 'fa-solid fa-clapperboard', is_active: 'active' },
     { service_key: 'social_media', service_name: 'Social Media Marketing', description: 'Complete Facebook, Instagram & TikTok management — monthly content calendars, Reels, Meta Ads lead campaigns & growth reports.', icon: 'fa-solid fa-bullhorn', is_active: 'active' },
     { service_key: 'web_development', service_name: 'Web Development', description: 'Fast, mobile-first business websites, landing pages, and e-commerce stores engineered to turn visitors into WhatsApp leads.', icon: 'fa-solid fa-code', is_active: 'coming_soon' },
-    { service_key: 'erp_software', service_name: 'Smart ERP & POS Software', description: 'Offline-first Pharmacy & Retail ERP with 9,400+ DVAGO catalog, FIFO double-entry finance, FBR POS QR, Raast QR & AI Clinical Guard.', icon: 'fa-solid fa-server', is_active: 'coming_soon' },
+    { service_key: 'erp_software', service_name: 'ERP, CRM & POS Software', description: 'Complete ERP, CRM & POS business management software — inventory control, fast billing, customer CRM, accounts & multi-branch reporting for SMEs.', icon: 'fa-solid fa-server', is_active: 'coming_soon' },
     { service_key: 'ai_automation', service_name: 'AI Automation & Agents', description: 'Custom AI chatbots, WhatsApp lead qualification bots, and smart business workflow automation that save hours every week.', icon: 'fa-solid fa-robot', is_active: 'coming_soon' },
   ];
 
@@ -267,8 +267,8 @@
       desc: 'Built to convert Pakistani Facebook & Google visitors into instant WhatsApp inquiries in 2–7 days.',
     },
     erp_software: {
-      title: 'Smart ERP — Offline-First Pharmacy & Retail Management',
-      desc: 'Prevent just ONE expired medicine batch (PKR 5,000) and Smart ERP pays for itself every single month. Free pilot trial available.',
+      title: 'ERP, CRM & POS Business Software — Built for Pakistani SMEs',
+      desc: 'Automate your inventory, POS billing, customer CRM, and profit/expense reporting in one clean system. Free consultation & live demo available.',
     },
   };
 
@@ -721,9 +721,9 @@
     lastTopic = null;
     chatHistory = [];
     if (chatMsgs) {
-      chatMsgs.innerHTML = `<div class="bot-msg"><div class="msg-text">Chat reset! 👋 Ask me anything in English or Roman Urdu about Graphic Design, Video Editing, Social Media Marketing, Web Dev, or Smart ERP.</div></div>`;
+      chatMsgs.innerHTML = `<div class="bot-msg"><div class="msg-text">Chat reset! 👋 Ask me anything in English or Roman Urdu about Graphic Design, Video Editing, Social Media Marketing, Web Dev, or ERP, CRM &amp; POS Software.</div></div>`;
     }
-    setQuickReplies(['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'Smart ERP Demo']);
+    setQuickReplies(['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'ERP / CRM / POS Software']);
   });
 
   function setQuickReplies(replies) {
@@ -859,31 +859,31 @@
         cta: { label: 'Order Design on WhatsApp', url: waUrl('Assalam o Alaikum! I want to order Graphic Design.') },
       };
     }
-    if (/\b(erp|pos|pharmacy|medical|inventory|fbr|raast)\b/.test(m)) {
+    if (/\b(erp|crm|pos|inventory|billing|software|udhaar)\b/.test(m)) {
       return {
-        response: '📊 Smart ERP & POS by MTechify Labs:\nOffline-first pharmacy & retail ERP with 9,400+ DVAGO medicines, FIFO double-entry finance, FBR POS QR, Raast QR & AI Drug Safety Guard. Starting PKR 3,000/mo with free pilot trial!',
+        response: '📊 ERP, CRM & POS Business Software by MTechify Labs:\nComplete business management software for Pakistani retail, wholesale & SMEs — fast POS billing, inventory & stock control, customer CRM/ledger, and P&L reporting. Free consultation & live demo available!',
         topic: 'erp_software',
         quick_replies: ['Contact Info', 'Web Development'],
-        cta: { label: 'Book Free Smart ERP Demo', url: waUrl('Assalam o Alaikum! I want a free demo of Smart ERP.') },
+        cta: { label: 'Book Free Software Consultation', url: waUrl('Assalam o Alaikum! I want a free consultation for ERP, CRM & POS business software.') },
       };
     }
     if (/\b(website|web|ecommerce|landing|shopify)\b/.test(m)) {
       return {
         response: '🌐 Web Development (Early-Bird Open):\n• Starter Landing Page: PKR 7,000\n• Business Website (3–5 pg): PKR 15,000 🔥\n• Premium Site: PKR 25,000\n• E-Commerce: PKR 40,000',
         topic: 'web_development',
-        quick_replies: ['Smart ERP Demo', 'Contact Info'],
+        quick_replies: ['ERP / CRM / POS Software', 'Contact Info'],
         cta: { label: 'Reserve Web Dev Slot', url: waUrl('Assalam o Alaikum! I want a website quote.') },
       };
     }
     if (/\b(hello|hi|hey|salam|assalam|aoa)\b/.test(m)) {
       return {
-        response: 'Assalam o Alaikum! 👋 Welcome to MTechify Labs. Ask about Graphic Design, Video Editing Reels, Social Media Marketing, Web Development, or Smart ERP!',
-        quick_replies: ['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'Smart ERP Demo'],
+        response: 'Assalam o Alaikum! 👋 Welcome to MTechify Labs. Ask about Graphic Design, Video Editing Reels, Social Media Marketing, Web Development, or ERP, CRM & POS Business Software!',
+        quick_replies: ['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'ERP / CRM / POS Software'],
       };
     }
     return {
-      response: 'I can help with Graphic Design (PKR 500–3,500), Video Editing Reels (PKR 1,200+), Social Media Marketing (PKR 12,000/mo+), Web Development, and Smart ERP. WhatsApp us directly at +92 310 3888922!',
-      quick_replies: ['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'Smart ERP Demo'],
+      response: 'I can help with Graphic Design (PKR 500–3,500), Video Editing Reels (PKR 1,200+), Social Media Marketing (PKR 12,000/mo+), Web Development, and ERP, CRM & POS Business Software. WhatsApp us directly at +92 310 3888922!',
+      quick_replies: ['Graphic Design Pricing', 'Video Editing Reels', 'Social Media Marketing', 'ERP / CRM / POS Software'],
       cta: { label: 'Chat Directly on WhatsApp', url: waUrl(`Assalam o Alaikum MTechify Labs! ${msg.slice(0, 120)}`) },
     };
   }

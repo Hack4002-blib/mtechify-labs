@@ -8,7 +8,7 @@
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://mtechify-labs.netlify.app/assets/images/og-preview.jpg</image:loc>
-      <image:title>MTechify Labs — Digital Agency Pakistan (Design, Video Editing, Social Media Marketing, Web Dev &amp; Smart ERP)</image:title>
+      <image:title>MTechify Labs — Digital Agency Pakistan (Design, Video Editing, Social Media Marketing, Web Dev &amp; ERP/CRM/POS Software)</image:title>
     </image:image>
     <image:image>
       <image:loc>https://mtechify-labs.netlify.app/assets/images/logo.png</image:loc>
@@ -19,12 +19,12 @@
       <image:title>Signature Stone Brand Identity Package by MTechify Labs</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/brightex_post.webp</image:loc>
-      <image:title>Brightex Lighting Social Media Campaign by MTechify Labs</image:title>
-    </image:image>
-    <image:image>
       <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/silk_logo.webp</image:loc>
       <image:title>Silk Petroleum 3D Logo Design by MTechify Labs</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/moaz_logo.webp</image:loc>
+      <image:title>Moaz Enterprises Corporate Logo Design by MTechify Labs</image:title>
     </image:image>
   </url>
 </urlset>

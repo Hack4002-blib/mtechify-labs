@@ -141,9 +141,9 @@ INTENT_RULES: dict[str, dict] = {
         "weak": ["web", "site", "online"],
     },
     "erp_software": {
-        "phrases": ["smart erp", "erp software", "pos software", "pharmacy software", "medical shop", "inventory software", "billing software", "fbr pos", "raast qr", "stock management", "point of sale"],
-        "strong": ["erp", "pos", "pharmacy", "inventory", "billing", "invoicing", "accounting", "ledger", "fbr", "batch", "expiry", "dvago", "software"],
-        "weak": ["stock", "shop", "medical", "retail", "counter"],
+        "phrases": ["erp software", "crm software", "pos software", "business software", "inventory software", "billing software", "stock management", "point of sale", "customer management", "retail software", "shop software"],
+        "strong": ["erp", "crm", "pos", "inventory", "billing", "invoicing", "accounting", "ledger", "software", "udhaar"],
+        "weak": ["stock", "shop", "retail", "wholesale", "counter", "branch"],
     },
     "ai_automation": {
         "phrases": ["ai automation", "ai chatbot", "ai agent", "whatsapp bot", "workflow automation", "lead bot"],
@@ -340,13 +340,13 @@ def generate_chat_reply(
         return {
             "response": (
                 "Assalam o Alaikum! 👋 Welcome to MTechify Labs.\n\n"
-                f"Our active services right now: {active_line} — with Web Development & Smart ERP launching soon.\n\n"
+                f"Our active services right now: {active_line} — with Web Development & ERP, CRM & POS Business Software launching soon.\n\n"
                 "Aap English ya Roman Urdu dono mein pooch sakte hain — kis service ke baare mein jaanna chahenge?"
             ),
             "intent": "greeting",
             "topic": active_topic,
             "confidence": confidence,
-            "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "Smart ERP Demo"],
+            "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "ERP / CRM / POS Software"],
             "cta": None,
             "show_lead_form": False,
         }
@@ -372,7 +372,7 @@ def generate_chat_reply(
                 f"🎬 Video Editing:\n{ve}\n\n"
                 f"📱 Social Media Marketing (Ad spend separate):\n{sm}\n\n"
                 f"🌐 Web Development: Starting PKR {wd_min:,}\n"
-                "📊 Smart ERP (Pharmacies/Retail): Starting PKR 3,000/mo\n\n"
+                "📊 ERP, CRM & POS Business Software: Custom PKR Plans (Free Demo)\n\n"
                 "Kis service ki full details ya custom quote chahiye?"
             ),
             "intent": "pricing",
@@ -407,9 +407,8 @@ def generate_chat_reply(
             "response": (
                 "🏆 Real Delivered Client Work:\n\n"
                 "• Signature Stone (Karachi) — Full Brand Identity (Logo, Business Card & Letterhead)\n"
-                "• Brightex Lighting Company — Brand Logo & Social Media Campaign Posters\n"
                 "• Silk Petroleum (Karachi) — Premium 3D Industrial Logo\n"
-                "• Moaz Enterprises, Bin Khalil & Cuisine Lamis — Modern Brand Logos\n\n"
+                "• Moaz Enterprises (Karachi) — Modern Corporate Brand Identity\n\n"
                 "Upar Portfolio section mein live work dekh sakte hain, ya video reels & full samples WhatsApp par mangwa lein!"
             ),
             "intent": "portfolio",
@@ -430,7 +429,7 @@ def generate_chat_reply(
                 "• 5-Video Reels Bundle: 3–5 days\n"
                 "• Social Media Monthly Setup: Live within 48 hours\n"
                 "• Landing Page / Business Website: 2–5 days\n"
-                "• Smart ERP Setup & Training: Same-day installation\n\n"
+                "• ERP, CRM & POS Software Setup: Tailored onboarding & staff training\n\n"
                 "Urgent deadline hai? WhatsApp par priority delivery available hai!"
             ),
             "intent": "delivery",
@@ -451,7 +450,7 @@ def generate_chat_reply(
                 "• Logo Design: 50% advance or pay upon draft approval\n"
                 "• Video Bundles & Websites: 50% advance, 50% on final delivery\n"
                 "• Social Media Monthly Retainers: Monthly advance (Meta ad budget stays separate on client account)\n"
-                "• Smart ERP: Free pilot trial available before paid plan!"
+                "• ERP, CRM & POS Software: Free consultation & live demo before onboarding!"
             ),
             "intent": "payment",
             "topic": active_topic,
@@ -514,7 +513,7 @@ def generate_chat_reply(
             "intent": "about",
             "topic": active_topic,
             "confidence": confidence,
-            "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "Smart ERP Demo"],
+            "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "ERP / CRM / POS Software"],
             "cta": None,
             "show_lead_form": False,
         }
@@ -588,7 +587,7 @@ def generate_chat_reply(
         "intent": "unknown",
         "topic": active_topic,
         "confidence": 0.0,
-        "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "Smart ERP Demo", "Request Callback"],
+        "quick_replies": ["Graphic Design Pricing", "Video Editing Reels", "Social Media Marketing", "ERP / CRM / POS Software", "Request Callback"],
         "cta": {"label": "Ask Directly on WhatsApp", "url": _wa_link(f"Assalam o Alaikum MTechify Labs! {message[:120]}")},
         "show_lead_form": True,
     }
@@ -679,15 +678,15 @@ def _build_service_reply(
 
     if service_key == "erp_software":
         body = (
-            f"📊 Smart ERP & POS by MTechify Labs ({badge})\n\n"
-            "Built specifically for Pakistani Pharmacies, Medical Stores & Retail SMEs:\n"
-            "• 100% Offline-First + Multi-Counter LAN + Hybrid Cloud Backup Vault\n"
-            "• Pre-loaded 9,400+ DVAGO Medicine Catalog, Batch & Expiry Alerts\n"
-            "• True Double-Entry FIFO Accounting (P&L, Balance Sheet, Trial Balance)\n"
-            "• Pakistan FBR Tier-1 POS Fiscalization + Live Raast QR Checkout\n"
-            "• AI Clinical Drug-Drug Interaction (DDI) Safety Guard\n\n"
+            f"📊 ERP, CRM & POS Business Software by MTechify Labs ({badge})\n\n"
+            "Complete business management software tailored for Pakistani retail, wholesale & SMEs:\n"
+            "• Fast POS Billing, Barcode & Thermal Receipt Printing (works offline too)\n"
+            "• Real-Time Inventory & Stock Control with Low-Stock & Supplier Alerts\n"
+            "• Customer CRM, Credit / Udhaar Ledger & Order History\n"
+            "• Full Accounts, Daily Closing, Expense & Profit/Loss Reports\n"
+            "• Multi-Counter & Multi-Branch Scalability with Cloud Backups\n\n"
             f"{_format_packages(pkgs, suffix='/mo')}\n\n"
-            "Book a free live demo or pilot trial right now!"
+            "Book a free consultation & live demo tailored to your business!"
         )
         return {
             "response": body,
@@ -695,7 +694,7 @@ def _build_service_reply(
             "topic": service_key,
             "confidence": confidence,
             "quick_replies": ["Request Callback", "Contact Info", "Payment Methods"],
-            "cta": {"label": "Book Free Smart ERP Demo", "url": _wa_link("Assalam o Alaikum! I want a free demo of Smart ERP for my pharmacy/business.")},
+            "cta": {"label": "Book Free Software Consultation", "url": _wa_link("Assalam o Alaikum! I want a free consultation for ERP, CRM & POS business software.")},
             "show_lead_form": True,
         }
 

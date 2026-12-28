@@ -755,7 +755,7 @@ ul, ol { list-style: none; }
 
 .service-link:hover { gap: 12px; color: var(--gold-600); }
 
-/* ---------- GRAND ROYAL NAVY SPOTLIGHT (SMART ERP + WEB DEV) ---------- */
+/* ---------- GRAND ROYAL NAVY SPOTLIGHT (ERP/CRM/POS + WEB DEV) ---------- */
 .spotlight {
   background: linear-gradient(155deg, #07162B 0%, #0F2A4A 52%, #163765 100%);
   color: var(--white);

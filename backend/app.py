@@ -163,8 +163,8 @@ DEFAULT_SERVICES = [
     },
     {
         "service_key": "erp_software",
-        "service_name": "Smart ERP & POS Software",
-        "description": "Offline-first Pharmacy & Retail ERP with 9,400+ DVAGO catalog, FIFO double-entry finance, FBR POS QR, Raast QR & AI Clinical Guard.",
+        "service_name": "ERP, CRM & POS Software",
+        "description": "Complete ERP, CRM & POS business management software — inventory control, fast billing, customer CRM, accounts & multi-branch reporting for SMEs.",
         "icon": "fa-solid fa-server",
         "is_active": "coming_soon",
         "is_permanent": 1,
@@ -315,29 +315,29 @@ DEFAULT_PACKAGES = {
     ],
     "erp_software": [
         {
-            "package_name": "Smart ERP Starter",
+            "package_name": "POS & Inventory Starter",
             "price": 3000,
             "currency": "PKR/mo",
-            "description": "Single-counter pharmacy / retail store",
-            "features": ["Offline-First POS + Thermal Receipts", "9,400+ DVAGO Medicine Catalog", "Batch & Expiry Alerts", "Auto Daily Backups", "Free Pilot Trial Available"],
+            "description": "Single-counter shop & retail business",
+            "features": ["Fast POS Billing & Thermal Receipts", "Stock & Inventory Tracking with Alerts", "Supplier & Purchase Management", "Daily Sales & Expense Reports", "Free Consultation & Demo"],
             "is_popular": 0,
             "display_order": 1,
         },
         {
-            "package_name": "Smart ERP Professional",
-            "price": 5999,
+            "package_name": "Business ERP + CRM",
+            "price": 6000,
             "currency": "PKR/mo",
-            "description": "Growing pharmacy — Finance + AI + FBR",
-            "features": ["Everything in Starter (Up to 3 Users)", "Double-Entry FIFO Finance (P&L/BS)", "FBR Tier-1 POS QR + Raast QR", "AI Clinical Drug-Interaction Guard", "Cloud Backup Vault & Support"],
+            "description": "Growing SMEs — POS + Inventory + CRM + Accounts",
+            "features": ["Everything in Starter (Up to 3 Users)", "Customer CRM, Ledger & Udhaar Tracking", "Full Accounts, P&L & Cashflow Reports", "Barcode & Multi-Payment Support", "Cloud Backup Vault & Local Support"],
             "is_popular": 1,
             "display_order": 2,
         },
         {
-            "package_name": "Smart ERP Business HQ",
-            "price": 9999,
+            "package_name": "Enterprise Multi-Branch",
+            "price": 10000,
             "currency": "PKR/mo",
-            "description": "Multi-counter LAN & multi-branch chains",
-            "features": ["Everything in Pro (Up to 10 Users)", "Multi-Counter LAN + Multi-Branch Sync", "HR, Payroll & Role-Based Security", "Inter-Branch Stock Transfers", "Priority Founder Support"],
+            "description": "Wholesale, distributors & multi-branch teams",
+            "features": ["Everything in Business ERP + CRM", "Multi-Counter LAN & Multi-Branch Sync", "Staff Roles, Permissions & Payroll", "Inter-Branch Stock Transfers", "Priority Customizations & Support"],
             "is_popular": 0,
             "display_order": 3,
         },
@@ -349,15 +349,23 @@ def seed_default_data(db: Session) -> None:
     """Safely ensure core services and default packages exist without clobbering existing rows."""
     existing_keys = {row[0] for row in db.query(ServiceConfig.service_key).all()}
     added_services = 0
+    updated_legacy = 0
     for svc in DEFAULT_SERVICES:
         if svc["service_key"] not in existing_keys:
             db.add(ServiceConfig(**svc))
             added_services += 1
+        elif svc["service_key"] == "erp_software":
+            # Normalize legacy "Smart ERP" seed copy if present on existing DBs
+            row = db.query(ServiceConfig).filter(ServiceConfig.service_key == "erp_software").first()
+            if row and ("smart erp" in (row.service_name or "").lower() or "dvago" in (row.description or "").lower()):
+                row.service_name = svc["service_name"]
+                row.description = svc["description"]
+                updated_legacy += 1
 
     added_pkgs = 0
     for svc_key, pkgs in DEFAULT_PACKAGES.items():
-        has_any = db.query(PricingPackage).filter(PricingPackage.service_key == svc_key).count() > 0
-        if not has_any:
+        existing_pkgs = db.query(PricingPackage).filter(PricingPackage.service_key == svc_key).all()
+        if not existing_pkgs:
             for p in pkgs:
                 db.add(
                     PricingPackage(
@@ -373,10 +381,30 @@ def seed_default_data(db: Session) -> None:
                     )
                 )
                 added_pkgs += 1
+        elif svc_key == "erp_software" and any("smart erp" in (ep.package_name or "").lower() for ep in existing_pkgs):
+            # Replace legacy Smart ERP default packages cleanly with general ERP/CRM/POS packages
+            for ep in existing_pkgs:
+                if "smart erp" in (ep.package_name or "").lower():
+                    db.delete(ep)
+            for p in pkgs:
+                db.add(
+                    PricingPackage(
+                        service_key=svc_key,
+                        package_name=p["package_name"],
+                        price=p["price"],
+                        currency=p.get("currency", "PKR"),
+                        description=p["description"],
+                        features=json.dumps(p["features"]),
+                        is_popular=p["is_popular"],
+                        is_active=1,
+                        display_order=p["display_order"],
+                    )
+                )
+            updated_legacy += 1
 
-    if added_services or added_pkgs:
+    if added_services or added_pkgs or updated_legacy:
         db.commit()
-        print(f"  ✓ Seeded {added_services} new service(s) and {added_pkgs} package(s)")
+        print(f"  ✓ Seeded {added_services} new service(s), {added_pkgs} package(s), normalized {updated_legacy} legacy item(s)")
 
 
 # ============================================
