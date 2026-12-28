@@ -19,6 +19,7 @@ from sqlalchemy import (
     DateTime,
     Text,
     Index,
+    text,
 )
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
@@ -260,8 +261,14 @@ class AdminAuditLog(Base):
 
 
 def init_db() -> None:
-    """Create any missing tables without altering existing production data."""
+    """Create any missing tables and safely widen legacy Postgres column limits."""
     Base.metadata.create_all(bind=engine)
+    if not DATABASE_URL.startswith("sqlite"):
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE services_config ALTER COLUMN icon TYPE VARCHAR(64)"))
+        except Exception as exc:
+            print(f"  ℹ️  Column migration note: {exc}")
 
 
 def get_db():
