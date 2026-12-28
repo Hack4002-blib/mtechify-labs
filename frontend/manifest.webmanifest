@@ -1,0 +1,16 @@
+{
+  "name": "MTechify Labs — Pakistan's Modern Digital Studio",
+  "short_name": "MTechify Labs",
+  "description": "Agency-grade Graphic Design, Video Editing & Reels, Social Media Marketing, Web Development & Smart ERP for Pakistani businesses.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07162B",
+  "theme_color": "#0F2A4A",
+  "icons": [
+    {
+      "src": "assets/images/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

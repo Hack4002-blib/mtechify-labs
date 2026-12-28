@@ -1,598 +1,1326 @@
 # MTechify/backend/app.py
-# MTechify Labs - Backend API
-# app.py
+# ============================================
+# MTechify Labs — Hardened Backend API v3.0
+# FastAPI + SQLAlchemy + Bearer Auth + Smart Chatbot
+# ============================================
 
-from fastapi import FastAPI, HTTPException, Depends, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from database import get_db, ContactSubmission, ChatLog, Lead, Review, Candidate, Visitor, ServiceConfig, PricingPackage
-from sqlalchemy.orm import Session
-from dotenv import load_dotenv
+from __future__ import annotations
+
+import csv
+import io
+import json
 import os
-import hashlib
-import time
-import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
 
-load_dotenv()
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
 
-from database import get_db, ContactSubmission, ChatLog, Lead, Review, Candidate, Visitor
-from models import ContactForm, ChatMessage, Inquiry
-
-# ============================================
-# APP INIT
-# ============================================
-app = FastAPI(title="MTechify Labs API", version="1.0")
-
-# ============================================
-# CORS MIDDLEWARE — SINGLE, CLEAN
-# ============================================
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+from analytics import get_analytics_summary
+from chatbot import generate_chat_reply
+from database import (
+    AdminAuditLog,
+    Candidate,
+    ChatLog,
+    ContactSubmission,
+    Lead,
+    PricingPackage,
+    Review,
+    ServiceConfig,
+    UnknownQuery,
+    Visitor,
+    get_db,
+    utc_now,
+)
+from models import (
+    AdminLoginRequest,
+    CandidateRequest,
+    ChatMessage,
+    ChatResponse,
+    ContactForm,
+    Inquiry,
+    PricingAddRequest,
+    PricingUpdateRequest,
+    ReviewRequest,
+    ServiceAddRequest,
+    ServiceToggleRequest,
+    ServiceUpdateRequest,
+    StatusUpdateRequest,
+    SuccessResponse,
+    TrackRequest,
+)
+from security import (
+    get_allowed_origins,
+    get_client_ip,
+    is_using_default_password,
+    issue_admin_token,
+    login_guard,
+    rate_limiter,
+    require_admin,
+    revoke_admin_token,
+    sanitize_key,
+    sanitize_phone,
+    sanitize_text,
+    sanitize_url,
+    verify_admin_password,
 )
 
-# ============================================
-# RATE LIMITING
-# ============================================
-RATE_LIMIT = {}
-RATE_LIMIT_WINDOW = 60   # seconds
-RATE_LIMIT_MAX = 200     # requests per window
+BACKEND_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
+ADMIN_TEMPLATE_PATH = BACKEND_DIR / "templates" / "admin.html"
+DEBUG_MODE = os.getenv("DEBUG", "").lower() in ("1", "true", "yes")
 
-def rate_limit_check(client_ip: str) -> bool:
-    current_time = time.time()
-    if client_ip in RATE_LIMIT:
-        requests = [t for t in RATE_LIMIT[client_ip] if current_time - t < RATE_LIMIT_WINDOW]
-        if len(requests) >= RATE_LIMIT_MAX:
-            return False
-        requests.append(current_time)
-        RATE_LIMIT[client_ip] = requests
-    else:
-        RATE_LIMIT[client_ip] = [current_time]
-    return True
 
 # ============================================
-# RATE LIMIT MIDDLEWARE
+# AUDIT HELPER
 # ============================================
+def log_audit(
+    db: Session,
+    action: str,
+    target: str = "",
+    ip_address: str = "unknown",
+    status: str = "success",
+) -> None:
+    try:
+        db.add(
+            AdminAuditLog(
+                action=action[:80],
+                target=str(target)[:200],
+                ip_address=ip_address[:64],
+                status=status[:20],
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
+def _normalize_features(features_val) -> str:
+    """Normalize pricing package features into a valid JSON list string."""
+    if features_val is None:
+        return "[]"
+    if isinstance(features_val, list):
+        cleaned = [sanitize_text(str(item), 120) for item in features_val if str(item).strip()]
+        return json.dumps(cleaned)
+    raw = str(features_val).strip()
+    if not raw:
+        return "[]"
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            cleaned = [sanitize_text(str(item), 120) for item in parsed if str(item).strip()]
+            return json.dumps(cleaned)
+    except Exception:
+        pass
+    # Fallback: newline or comma separated lines
+    parts = [sanitize_text(line, 120) for line in raw.splitlines() if line.strip()]
+    return json.dumps(parts)
+
+
+# ============================================
+# IDEMPOTENT DATABASE SEEDING
+# ============================================
+DEFAULT_SERVICES = [
+    {
+        "service_key": "graphic_design",
+        "service_name": "Graphic Design & Branding",
+        "description": "Logos, brand identity kits, business cards, banners, posters, and high-converting social creatives delivered same-day.",
+        "icon": "fa-solid fa-pen-nib",
+        "is_active": "active",
+        "is_permanent": 1,
+        "display_order": 1,
+    },
+    {
+        "service_key": "video_editing",
+        "service_name": "Video Editing & Reels",
+        "description": "High-retention Reels, TikToks, YouTube Shorts, and Meta Ad videos with Urdu/English captions, SFX, and crisp pacing.",
+        "icon": "fa-solid fa-clapperboard",
+        "is_active": "active",
+        "is_permanent": 1,
+        "display_order": 2,
+    },
+    {
+        "service_key": "social_media",
+        "service_name": "Social Media Marketing",
+        "description": "Complete Facebook, Instagram & TikTok management — monthly content calendars, Reels, Meta Ads lead campaigns & growth reports.",
+        "icon": "fa-solid fa-bullhorn",
+        "is_active": "active",
+        "is_permanent": 1,
+        "display_order": 3,
+    },
+    {
+        "service_key": "web_development",
+        "service_name": "Web Development",
+        "description": "Fast, mobile-first business websites, landing pages, and e-commerce stores engineered to turn visitors into WhatsApp leads.",
+        "icon": "fa-solid fa-code",
+        "is_active": "coming_soon",
+        "is_permanent": 1,
+        "display_order": 4,
+    },
+    {
+        "service_key": "erp_software",
+        "service_name": "Smart ERP & POS Software",
+        "description": "Offline-first Pharmacy & Retail ERP with 9,400+ DVAGO catalog, FIFO double-entry finance, FBR POS QR, Raast QR & AI Clinical Guard.",
+        "icon": "fa-solid fa-server",
+        "is_active": "coming_soon",
+        "is_permanent": 1,
+        "display_order": 5,
+    },
+    {
+        "service_key": "ai_automation",
+        "service_name": "AI Automation & Agents",
+        "description": "Custom AI chatbots, WhatsApp lead qualification bots, and smart business workflow automation that save hours every week.",
+        "icon": "fa-solid fa-robot",
+        "is_active": "coming_soon",
+        "is_permanent": 1,
+        "display_order": 6,
+    },
+]
+
+DEFAULT_PACKAGES = {
+    "graphic_design": [
+        {
+            "package_name": "Logo Only",
+            "price": 500,
+            "description": "Fast entry logo for new shops & startups",
+            "features": ["1 Custom Logo Concept", "High-Res PNG + Vector File", "2 Free Revisions", "Same-Day Delivery (6–8 hrs)", "Full Commercial Rights"],
+            "is_popular": 0,
+            "display_order": 1,
+        },
+        {
+            "package_name": "Starter Branding",
+            "price": 1200,
+            "description": "Most popular — complete launch essentials",
+            "features": ["Logo + Business Card + Letterhead", "PNG + PDF + Print-Ready Vector", "Unlimited Revisions", "Same-Day Delivery", "Source Files Included"],
+            "is_popular": 1,
+            "display_order": 2,
+        },
+        {
+            "package_name": "Complete Branding",
+            "price": 2000,
+            "description": "Full brand identity for growing businesses",
+            "features": ["Logo + Business Card + Letterhead", "FB/IG Cover + Promo Banner", "All Formats (PNG, PDF, SVG)", "Brand Color & Font Guide", "1 Month Free Support"],
+            "is_popular": 0,
+            "display_order": 3,
+        },
+        {
+            "package_name": "Premium Identity Pack",
+            "price": 3500,
+            "description": "Complete agency-grade visual identity",
+            "features": ["Everything in Complete Branding", "Social Media Kit (5 Templates)", "Company Profile / Brochure Design", "Priority 24–48 hr Turnaround", "Dedicated Founder Support"],
+            "is_popular": 0,
+            "display_order": 4,
+        },
+    ],
+    "video_editing": [
+        {
+            "package_name": "Single Promo Reel",
+            "price": 1200,
+            "description": "Trial edit for Reels, Shorts & TikToks",
+            "features": ["1 Vertical Video (up to 60s)", "Dynamic Urdu/English Captions", "Trending Audio & SFX Sync", "2 Free Revisions", "24-Hour Turnaround"],
+            "is_popular": 0,
+            "display_order": 1,
+        },
+        {
+            "package_name": "Starter Reels Pack (5 Videos)",
+            "price": 5000,
+            "description": "Save PKR 1,000 — ideal for weekly promos",
+            "features": ["5 Reels / TikTok / Ad Videos", "Hook Optimization & Subtitles", "Color Grading & Brand Overlay", "2 Revisions per Video", "3–5 Day Delivery"],
+            "is_popular": 1,
+            "display_order": 2,
+        },
+        {
+            "package_name": "Monthly Creator / Biz (12 Reels)",
+            "price": 11000,
+            "description": "3 professionally edited Reels every week",
+            "features": ["12 Short-Form Videos / Month", "Consistent Brand Style & Captions", "1 High-Converting Meta Ad Cut", "Dedicated WhatsApp Delivery", "Priority Revisions"],
+            "is_popular": 0,
+            "display_order": 3,
+        },
+        {
+            "package_name": "Pro Growth Pack (20 Reels + 2 Ads)",
+            "price": 18000,
+            "description": "Full-throttle video engine for scaling brands",
+            "features": ["20 Short-Form Reels / Month", "2 Direct-Response Meta Ad Videos", "Custom Motion Graphics & Hooks", "Thumbnail Frames Included", "Dedicated Editor Queue"],
+            "is_popular": 0,
+            "display_order": 4,
+        },
+    ],
+    "social_media": [
+        {
+            "package_name": "Starter Presence",
+            "price": 12000,
+            "currency": "PKR/mo",
+            "description": "Consistent brand presence (FB + IG)",
+            "features": ["8 Custom Static Posts / Month", "4 Edited Reels / Month", "Captions, Hashtags & Scheduling", "Bio & Page Optimization", "Ad Spend Separate (Client Account)"],
+            "is_popular": 0,
+            "display_order": 1,
+        },
+        {
+            "package_name": "Business Growth",
+            "price": 22000,
+            "currency": "PKR/mo",
+            "description": "Best value — content + Meta Ads lead gen",
+            "features": ["12 Static Posts + 8 Reels / Month", "Meta Ads Setup & Optimization", "WhatsApp Lead Funnel Setup", "Monthly Performance Report", "FB + IG + TikTok (Ad Spend Separate)"],
+            "is_popular": 1,
+            "display_order": 2,
+        },
+        {
+            "package_name": "Scale / E-Commerce Pro",
+            "price": 35000,
+            "currency": "PKR/mo",
+            "description": "Aggressive growth for e-com & multi-branch brands",
+            "features": ["15 Posts + 12 Reels / Month", "Full Meta Ads Funnel + Retargeting", "Competitor & Creative Testing", "Bi-Weekly Strategy Calls", "Priority Creative Turnaround"],
+            "is_popular": 0,
+            "display_order": 3,
+        },
+    ],
+    "web_development": [
+        {
+            "package_name": "Starter Landing Page",
+            "price": 7000,
+            "description": "High-converting single-page presence",
+            "features": ["1-Page Responsive Design", "WhatsApp & Lead Form Integration", "Free Hosting Setup", "Mobile Speed Optimized", "2-Day Delivery"],
+            "is_popular": 0,
+            "display_order": 1,
+        },
+        {
+            "package_name": "Business Website",
+            "price": 15000,
+            "description": "Complete multi-page agency-grade site",
+            "features": ["3–5 Custom Pages", "Mobile-First & Basic SEO", "Domain & SSL Setup Support", "WhatsApp + Contact Automation", "3–5 Day Delivery"],
+            "is_popular": 1,
+            "display_order": 2,
+        },
+        {
+            "package_name": "Premium Business Site",
+            "price": 25000,
+            "description": "Custom design + CMS + analytics",
+            "features": ["Up to 8 Custom Pages", "Blog / Admin Content Manager", "Advanced SEO & Search Console", "Analytics & Speed Tuning", "1 Month Free Support"],
+            "is_popular": 0,
+            "display_order": 3,
+        },
+        {
+            "package_name": "E-Commerce Starter",
+            "price": 40000,
+            "description": "Start selling online across Pakistan",
+            "features": ["Product Catalog (up to 30 items)", "Cart, Checkout & Order Panel", "JazzCash / EasyPaisa / COD Ready", "Mobile Responsive Storefront", "1–2 Week Delivery"],
+            "is_popular": 0,
+            "display_order": 4,
+        },
+    ],
+    "erp_software": [
+        {
+            "package_name": "Smart ERP Starter",
+            "price": 3000,
+            "currency": "PKR/mo",
+            "description": "Single-counter pharmacy / retail store",
+            "features": ["Offline-First POS + Thermal Receipts", "9,400+ DVAGO Medicine Catalog", "Batch & Expiry Alerts", "Auto Daily Backups", "Free Pilot Trial Available"],
+            "is_popular": 0,
+            "display_order": 1,
+        },
+        {
+            "package_name": "Smart ERP Professional",
+            "price": 5999,
+            "currency": "PKR/mo",
+            "description": "Growing pharmacy — Finance + AI + FBR",
+            "features": ["Everything in Starter (Up to 3 Users)", "Double-Entry FIFO Finance (P&L/BS)", "FBR Tier-1 POS QR + Raast QR", "AI Clinical Drug-Interaction Guard", "Cloud Backup Vault & Support"],
+            "is_popular": 1,
+            "display_order": 2,
+        },
+        {
+            "package_name": "Smart ERP Business HQ",
+            "price": 9999,
+            "currency": "PKR/mo",
+            "description": "Multi-counter LAN & multi-branch chains",
+            "features": ["Everything in Pro (Up to 10 Users)", "Multi-Counter LAN + Multi-Branch Sync", "HR, Payroll & Role-Based Security", "Inter-Branch Stock Transfers", "Priority Founder Support"],
+            "is_popular": 0,
+            "display_order": 3,
+        },
+    ],
+}
+
+
+def seed_default_data(db: Session) -> None:
+    """Safely ensure core services and default packages exist without clobbering existing rows."""
+    existing_keys = {row[0] for row in db.query(ServiceConfig.service_key).all()}
+    added_services = 0
+    for svc in DEFAULT_SERVICES:
+        if svc["service_key"] not in existing_keys:
+            db.add(ServiceConfig(**svc))
+            added_services += 1
+
+    added_pkgs = 0
+    for svc_key, pkgs in DEFAULT_PACKAGES.items():
+        has_any = db.query(PricingPackage).filter(PricingPackage.service_key == svc_key).count() > 0
+        if not has_any:
+            for p in pkgs:
+                db.add(
+                    PricingPackage(
+                        service_key=svc_key,
+                        package_name=p["package_name"],
+                        price=p["price"],
+                        currency=p.get("currency", "PKR"),
+                        description=p["description"],
+                        features=json.dumps(p["features"]),
+                        is_popular=p["is_popular"],
+                        is_active=1,
+                        display_order=p["display_order"],
+                    )
+                )
+                added_pkgs += 1
+
+    if added_services or added_pkgs:
+        db.commit()
+        print(f"  ✓ Seeded {added_services} new service(s) and {added_pkgs} package(s)")
+
+
+# ============================================
+# LIFESPAN
+# ============================================
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("\n" + "=" * 54)
+    print("  MTechify Labs API v3.0 — Starting...")
+    if is_using_default_password():
+        print("  ⚠️  WARNING: ADMIN_PASSWORD is using fallback default! Set a strong ADMIN_PASSWORD env var.")
+    print("=" * 54)
+
+    db = next(get_db())
+    try:
+        seed_default_data(db)
+        print("  ✅ Database ready & seeded")
+    except Exception as exc:
+        print(f"  ⚠️  Seed error: {exc}")
+    finally:
+        db.close()
+
+    yield
+
+    rate_limiter.cleanup()
+    print("\n👋 MTechify Labs API — Shutting down")
+
+
+# ============================================
+# APP & MIDDLEWARE
+# ============================================
+app = FastAPI(
+    title="MTechify Labs API",
+    description="Hardened Backend API for MTechify Labs — Pakistan's Modern Digital Agency",
+    version="3.0.0",
+    lifespan=lifespan,
+    docs_url="/api/docs" if DEBUG_MODE else None,
+    redoc_url="/api/redoc" if DEBUG_MODE else None,
+    openapi_url="/api/openapi.json" if DEBUG_MODE else None,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Admin-Token"],
+)
+
+
 @app.middleware("http")
-async def rate_limit_middleware(request: Request, call_next):
+async def security_headers_and_rate_limit(request: Request, call_next):
+    """Add security headers and enforce per-IP sliding-window rate limits."""
     if request.method == "OPTIONS":
         return await call_next(request)
-    client_ip = request.client.host
-    if request.method in ["POST", "PUT", "DELETE"]:
-        if not rate_limit_check(client_ip):
-            return JSONResponse(
-                status_code=429,
-                content={"error": "Too many requests. Please try again later."}
-            )
-    return await call_next(request)
+
+    path = request.url.path
+    ip = get_client_ip(request)
+
+    # Strict rate limiting per bucket
+    if path == "/api/admin/login" and request.method == "POST":
+        if not rate_limiter.is_allowed(f"login:{ip}", max_requests=12, window_seconds=300):
+            return JSONResponse(status_code=429, content={"detail": "Too many login attempts. Please wait a few minutes."})
+    elif path in ("/api/contact", "/api/review", "/api/careers", "/api/lead") and request.method == "POST":
+        if not rate_limiter.is_allowed(f"form:{ip}", max_requests=15, window_seconds=300):
+            return JSONResponse(status_code=429, content={"detail": "Too many submissions. Please try again in a few minutes."})
+    elif path == "/api/chat" and request.method == "POST":
+        if not rate_limiter.is_allowed(f"chat:{ip}", max_requests=60, window_seconds=60):
+            return JSONResponse(status_code=429, content={"detail": "Slow down — too many chat messages."})
+    elif request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if not rate_limiter.is_allowed(f"write:{ip}", max_requests=120, window_seconds=60):
+            return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded."})
+
+    response = await call_next(request)
+
+    # Hardened HTTP security headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    if path.startswith("/api/admin") or path == "/admin":
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+
+    return response
+
 
 # ============================================
-# ADMIN PASSWORD
+# PUBLIC API — Root & Health
 # ============================================
-ADMIN_PASSWORD_HASH = hashlib.sha256(
-    os.getenv("ADMIN_PASSWORD", "mtechify2026").encode()
-).hexdigest()
-
-def verify_password(password: str) -> bool:
-    return hashlib.sha256(password.encode()).hexdigest() == ADMIN_PASSWORD_HASH
-
-# ============================================
-# CHATBOT — MTECHIFY LABS BRANDED
-# ============================================
-def get_chat_response(message: str) -> str:
-    msg = message.lower().strip()
-
-    if any(w in msg for w in ["hello", "hi", "salam", "assalam", "hey"]):
-        return "👋 Assalamualaikum! Welcome to MTechify Labs. I'm your AI assistant. Ask me about pricing, logo design, websites, ERP software, or anything else!"
-
-    if any(w in msg for w in ["price", "pricing", "cost", "rate", "kitne", "charges", "package"]):
-        return (
-            "💰 MTechify Labs Pricing:\n\n"
-            "🎨 Logo Design:\n"
-            "• Basic: PKR 800 (1 concept, PNG, 1 revision)\n"
-            "• Standard: PKR 1,500 (2 concepts, all formats, same day)\n"
-            "• Premium: PKR 2,500 (3+ concepts, brand guide, unlimited revisions)\n\n"
-            "🌐 Website: From PKR 15,000 (Coming Soon)\n"
-            "📊 ERP Software: Custom quote (Coming Soon)\n"
-            "📱 Social Media: From PKR 5,000/month (Coming Soon)\n\n"
-            "WhatsApp for custom quote: +92 310 3888922"
-        )
-
-    if any(w in msg for w in ["logo", "brand", "branding", "design", "banner", "poster", "card"]):
-        return (
-            "🎨 MTechify Labs — Logo & Graphic Design:\n\n"
-            "• Same day delivery (6-8 hours)\n"
-            "• PNG + PDF + Vector formats\n"
-            "• AI-powered professional quality\n"
-            "• Starting at PKR 800\n\n"
-            "To order, send us on WhatsApp:\n"
-            "1. Business name\n"
-            "2. Preferred colors\n"
-            "3. Industry type\n\n"
-            "WhatsApp: +92 310 3888922"
-        )
-
-    if any(w in msg for w in ["website", "web", "ecommerce", "site", "online store"]):
-        return (
-            "🌐 Web Development (Coming Soon):\n\n"
-            "• Business websites: PKR 15,000–35,000\n"
-            "• E-commerce stores: PKR 25,000–60,000\n"
-            "• Landing pages: PKR 8,000–15,000\n\n"
-            "Interested? WhatsApp for early bird discount!\n"
-            "+92 310 3888922"
-        )
-
-    if any(w in msg for w in ["erp", "software", "inventory", "billing", "pos", "stock"]):
-        return (
-            "📊 ERP/POS Software (Coming Soon):\n\n"
-            "• Inventory Management\n"
-            "• Billing & Invoicing\n"
-            "• Sales Reports\n"
-            "• Customer Records\n\n"
-            "Custom quote based on your business needs.\n"
-            "WhatsApp: +92 310 3888922"
-        )
-
-    if any(w in msg for w in ["delivery", "time", "when", "urgent", "fast", "jaldi", "kitna"]):
-        return (
-            "⚡ Delivery Timeline:\n\n"
-            "• Logo/Graphic Design: 6-8 hours (same day)\n"
-            "• Basic Package: 24 hours\n"
-            "• Website: 7-14 days\n"
-            "• ERP Software: 2-4 weeks\n\n"
-            "Need urgent delivery? WhatsApp us!\n"
-            "+92 310 3888922"
-        )
-
-    if any(w in msg for w in ["contact", "whatsapp", "phone", "number", "email", "reach"]):
-        return (
-            "📞 Contact MTechify Labs:\n\n"
-            "• WhatsApp: +92 310 3888922\n"
-            "• Email: hello.mtechifylabs@gmail.com\n"
-            "• Hours: Mon-Sat, 10AM to 8PM\n"
-            "• Response: Within 1 hour guaranteed\n\n"
-            "📍 Based in Hyderabad, Sindh, Pakistan"
-        )
-
-    if any(w in msg for w in ["payment", "pay", "easypaisa", "jazzcash", "bank"]):
-        return (
-            "💳 Payment Methods:\n\n"
-            "• EasyPaisa\n"
-            "• JazzCash\n"
-            "• Bank Transfer\n"
-            "• Cash (local clients)\n\n"
-            "Logo work: Payment after design approval.\n"
-            "Web/ERP: 50% advance required.\n\n"
-            "WhatsApp for details: +92 310 3888922"
-        )
-
-    if any(w in msg for w in ["guarantee", "refund", "revision", "not happy", "money back"]):
-        return (
-            "✅ 100% Satisfaction Guarantee:\n\n"
-            "• Free revisions until you're happy\n"
-            "• Money-back if not satisfied\n"
-            "• Free changes within 7 days\n\n"
-            "We don't stop until you love the result!"
-        )
-
-    if any(w in msg for w in ["about", "who", "mtechify", "company", "experience"]):
-        return (
-            "🏢 About MTechify Labs:\n\n"
-            "• Founded by Mubashir Shaikh\n"
-            "• Based in Hyderabad, Sindh, Pakistan\n"
-            "• IT Professional with 3+ years experience\n"
-            "• AI-powered design & development services\n"
-            "• Mission: Affordable digital solutions for every Pakistani business\n\n"
-            "WhatsApp: +92 310 3888922"
-        )
-
-    if any(w in msg for w in ["bye", "goodbye", "tata", "later"]):
-        return "👋 Thank you for chatting with MTechify Labs! WhatsApp us anytime at +92 310 3888922. Have a great day! 😊"
-
-    # Default fallback
-    return (
-        "🤔 I can help with:\n\n"
-        "💰 Pricing — 🎨 Logo Design — 🌐 Websites\n"
-        "📊 ERP Software — ⚡ Delivery — 📞 Contact\n\n"
-        "Just type what you need, or WhatsApp us directly:\n"
-        "+92 310 3888922"
-    )
-
-# ============================================
-# API ROUTES
-# ============================================
-
-@app.get("/")
+@app.get("/", tags=["Public"])
 def root():
     return {
-        "message": "MTechify Labs API",
+        "name": "MTechify Labs API",
         "status": "active",
-        "version": "1.0",
-        "contact": "hello.mtechifylabs@gmail.com"
+        "version": "3.0.0",
+        "website": "https://mtechify-labs.netlify.app",
+        "contact": "hello.mtechifylabs@gmail.com",
     }
 
-@app.get("/api/health")
+
+@app.get("/api/health", tags=["Public"])
 def health_check():
     return {
         "status": "healthy",
         "agency": "MTechify Labs",
-        "database": "connected"
+        "version": "3.0.0",
+        "timestamp": utc_now().isoformat() + "Z",
     }
 
-@app.post("/api/chat")
+
+# ============================================
+# PUBLIC API — Smart Chatbot
+# ============================================
+@app.post("/api/chat", response_model=ChatResponse, tags=["Public"])
 def chat(message: ChatMessage, request: Request, db: Session = Depends(get_db)):
-    if not rate_limit_check(request.client.host):
-        return {"response": "Too many requests. Please try again in a moment.", "success": False}
+    """Handle visitor chat messages with live DB catalog + multi-turn context."""
+    clean_msg = sanitize_text(message.message, 600)
+    if not clean_msg:
+        raise HTTPException(status_code=422, detail="Message cannot be empty.")
 
     try:
-        reply = get_chat_response(message.message)
+        result = generate_chat_reply(clean_msg, db, last_topic=message.last_topic)
+        reply_text = result["response"]
 
         try:
-            chat_log = ChatLog(
-                user_id=(message.user_id or "web")[:100],
-                user_message=message.message[:500],
-                bot_response=reply[:1000]
+            db.add(
+                ChatLog(
+                    user_id=sanitize_text(message.user_id or "web", 100) or "web",
+                    user_message=clean_msg,
+                    bot_response=reply_text[:1500],
+                )
             )
-            db.add(chat_log)
+            if result.get("intent") == "unknown":
+                db.add(
+                    UnknownQuery(
+                        user_id=sanitize_text(message.user_id or "web", 100) or "web",
+                        message=clean_msg,
+                        detected_intent="unknown",
+                        confidence=float(result.get("confidence", 0.0)),
+                    )
+                )
             db.commit()
         except Exception:
-            pass
+            db.rollback()
 
-        return {"response": reply, "success": True}
+        return ChatResponse(
+            response=reply_text,
+            success=True,
+            intent=result.get("intent", "general"),
+            topic=result.get("topic"),
+            confidence=float(result.get("confidence", 1.0)),
+            quick_replies=result.get("quick_replies", []),
+            cta=result.get("cta"),
+            show_lead_form=bool(result.get("show_lead_form", False)),
+        )
+    except Exception:
+        return ChatResponse(
+            response="WhatsApp us directly at +92 310 3888922 — our team replies within 1 hour!",
+            success=True,
+            intent="error_fallback",
+            quick_replies=["Pricing Details", "Contact Info"],
+        )
 
-    except Exception as e:
-        return {
-            "response": "WhatsApp us at +92 310 3888922 for immediate help!",
-            "success": True
-        }
 
-@app.post("/api/contact")
-def submit_contact(form: ContactForm, request: Request, db: Session = Depends(get_db)):
-    if not rate_limit_check(request.client.host):
-        raise HTTPException(status_code=429, detail="Too many requests.")
+# ============================================
+# PUBLIC API — Contact, Reviews, Careers, Leads, Tracking
+# ============================================
+@app.post("/api/contact", response_model=SuccessResponse, tags=["Public"])
+def submit_contact(form: ContactForm, db: Session = Depends(get_db)):
     try:
         submission = ContactSubmission(
-            name=re.sub(r'[<>]', '', form.name[:100]),
-            email=re.sub(r'[<>]', '', form.email[:100]),
-            phone=re.sub(r'[^0-9+]', '', form.phone[:20]),
-            service=form.service[:100],
-            message=form.message[:1000]
+            name=sanitize_text(form.name, 120),
+            email=sanitize_text(form.email, 120),
+            phone=sanitize_phone(form.phone),
+            service=sanitize_text(form.service, 100),
+            message=sanitize_text(form.message, 1200),
         )
         db.add(submission)
         db.commit()
-        print(f"📞 New contact: {submission.name}")
-        return {"success": True, "message": "Submitted successfully", "id": submission.id}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return SuccessResponse(message="Message received! Our team will contact you on WhatsApp within 1 hour.")
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not save message. Please message us on WhatsApp.")
 
-@app.post("/api/review")
-def submit_review(review_data: dict, request: Request, db: Session = Depends(get_db)):
-    if not rate_limit_check(request.client.host):
-        raise HTTPException(status_code=429, detail="Too many requests")
+
+@app.post("/api/review", response_model=SuccessResponse, tags=["Public"])
+def submit_review(review: ReviewRequest, db: Session = Depends(get_db)):
     try:
-        review = Review(
-            client_name=re.sub(r'[<>]', '', review_data.get("client_name", "")[:100]),
-            rating=int(review_data.get("rating", 3)),
-            review_text=re.sub(r'[<>]', '', review_data.get("review_text", "")[:1000]),
-            whatsapp=review_data.get("whatsapp", "")[:20],
-            is_approved="pending"
+        db.add(
+            Review(
+                client_name=sanitize_text(review.client_name, 120),
+                rating=review.rating,
+                review_text=sanitize_text(review.review_text, 1000),
+                whatsapp=sanitize_phone(review.whatsapp),
+                is_approved="pending",
+            )
         )
-        db.add(review)
         db.commit()
-        return {"success": True, "message": "Review submitted for approval", "id": review.id}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return SuccessResponse(message="Thank you! Your review has been submitted for approval.")
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not save review right now.")
 
-@app.get("/api/reviews")
+
+@app.get("/api/reviews", tags=["Public"])
 def get_reviews(db: Session = Depends(get_db)):
-    reviews = db.query(Review).filter(
-        Review.is_approved == "approved"
-    ).order_by(Review.created_at.desc()).limit(20).all()
+    reviews = (
+        db.query(Review)
+        .filter(Review.is_approved == "approved")
+        .order_by(Review.created_at.desc())
+        .limit(24)
+        .all()
+    )
     return {
-        "reviews": [{
-            "id": r.id,
-            "client_name": r.client_name,
-            "rating": r.rating,
-            "review_text": r.review_text,
-            "created_at": str(r.created_at)
-        } for r in reviews]
+        "reviews": [
+            {
+                "id": r.id,
+                "client_name": r.client_name,
+                "rating": r.rating,
+                "review_text": r.review_text,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in reviews
+        ]
     }
 
-@app.post("/api/careers")
-def submit_candidate(candidate_data: dict, request: Request, db: Session = Depends(get_db)):
-    if not rate_limit_check(request.client.host):
-        raise HTTPException(status_code=429, detail="Too many requests")
-    try:
-        candidate = Candidate(
-            full_name=re.sub(r'[<>]', '', candidate_data.get("full_name", "")[:100]),
-            whatsapp=re.sub(r'[^0-9+]', '', candidate_data.get("whatsapp", "")[:20]),
-            email=candidate_data.get("email", "")[:100],
-            expertise=candidate_data.get("expertise", "")[:100],
-            experience=candidate_data.get("experience", "")[:50],
-            portfolio_link=candidate_data.get("portfolio_link", "")[:500],
-            message=candidate_data.get("message", "")[:1000],
-            status="new"
-        )
-        db.add(candidate)
-        db.commit()
-        return {"success": True, "message": "Application submitted", "id": candidate.id}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/lead")
-def save_lead(inquiry: Inquiry, request: Request, db: Session = Depends(get_db)):
-    if not rate_limit_check(request.client.host):
-        raise HTTPException(status_code=429, detail="Too many requests")
+@app.post("/api/careers", response_model=SuccessResponse, tags=["Public"])
+def submit_candidate(candidate: CandidateRequest, db: Session = Depends(get_db)):
     try:
-        lead = Lead(
-            name=inquiry.name[:100],
-            whatsapp=inquiry.whatsapp[:20],
-            inquiry_type=inquiry.inquiry_type[:100],
-            details=inquiry.details[:1000]
+        db.add(
+            Candidate(
+                full_name=sanitize_text(candidate.full_name, 120),
+                whatsapp=sanitize_phone(candidate.whatsapp),
+                email=sanitize_text(candidate.email, 120),
+                expertise=sanitize_text(candidate.expertise, 100),
+                experience=sanitize_text(candidate.experience, 60),
+                portfolio_link=sanitize_url(candidate.portfolio_link, 500),
+                message=sanitize_text(candidate.message, 1000),
+                status="new",
+            )
         )
-        db.add(lead)
         db.commit()
-        return {"success": True, "message": "Lead saved"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return SuccessResponse(message="Application received! We will review your portfolio within 48 hours.")
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not submit application right now.")
 
-@app.post("/api/track")
-async def track_visitor(request: Request, db: Session = Depends(get_db)):
+
+@app.post("/api/lead", response_model=SuccessResponse, tags=["Public"])
+def save_lead(inquiry: Inquiry, db: Session = Depends(get_db)):
     try:
-        data = await request.json()
-        visitor = Visitor(
-            ip_address=request.client.host,
-            user_agent=request.headers.get("user-agent", "")[:500],
-            page_visited=data.get("page", "/")[:200],
-            referrer=data.get("referrer", "")[:500],
-            device=data.get("device", "desktop"),
-            browser=data.get("browser", "Unknown"),
-            os=data.get("os", "Unknown")
+        db.add(
+            Lead(
+                name=sanitize_text(inquiry.name, 120),
+                whatsapp=sanitize_phone(inquiry.whatsapp),
+                inquiry_type=sanitize_text(inquiry.inquiry_type, 100),
+                details=sanitize_text(inquiry.details, 1000),
+                status="new",
+            )
         )
-        db.add(visitor)
+        db.commit()
+        return SuccessResponse(message="Callback request saved! We'll message you on WhatsApp shortly.")
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not save inquiry right now.")
+
+
+@app.post("/api/track", tags=["Public"])
+def track_visitor(data: TrackRequest, request: Request, db: Session = Depends(get_db)):
+    try:
+        db.add(
+            Visitor(
+                ip_address=get_client_ip(request),
+                user_agent=sanitize_text(request.headers.get("user-agent", ""), 500),
+                page_visited=sanitize_text(data.page, 200),
+                referrer=sanitize_text(data.referrer, 500),
+                device=sanitize_text(data.device, 50),
+                browser=sanitize_text(data.browser, 50),
+                os=sanitize_text(data.os, 50),
+            )
+        )
         db.commit()
         return {"success": True}
     except Exception:
+        db.rollback()
         return {"success": False}
 
+
 # ============================================
-# ADMIN ENDPOINTS
+# PUBLIC API — Dynamic Services & Pricing
 # ============================================
-
-@app.get("/admin", response_class=HTMLResponse)
-async def admin_panel():
-    with open("templates/admin.html", "r", encoding="utf-8") as f:
-        return f.read()
-
-@app.get("/api/admin/data")
-def get_admin_data(password: str, db: Session = Depends(get_db)):
-    if not verify_password(password):
-        raise HTTPException(status_code=401, detail="Wrong password")
-
-    contacts = db.query(ContactSubmission).order_by(ContactSubmission.created_at.desc()).all()
-    leads = db.query(Lead).order_by(Lead.created_at.desc()).all()
-    reviews = db.query(Review).order_by(Review.created_at.desc()).all()
-    candidates = db.query(Candidate).order_by(Candidate.created_at.desc()).all()
-    visitors = db.query(Visitor).order_by(Visitor.visited_at.desc()).limit(50).all()
-
+@app.get("/api/services", tags=["Public"])
+def get_services(db: Session = Depends(get_db)):
+    services = db.query(ServiceConfig).order_by(ServiceConfig.display_order, ServiceConfig.id).all()
     return {
-        "contacts": [{"id": c.id, "name": c.name, "email": c.email, "phone": c.phone, "service": c.service, "message": c.message[:100], "created_at": str(c.created_at)} for c in contacts],
-        "leads": [{"id": l.id, "name": l.name, "whatsapp": l.whatsapp, "inquiry_type": l.inquiry_type, "status": l.status, "created_at": str(l.created_at)} for l in leads],
-        "reviews": [{"id": r.id, "client_name": r.client_name, "rating": r.rating, "review_text": r.review_text[:100], "status": r.is_approved, "created_at": str(r.created_at)} for r in reviews],
-        "candidates": [{"id": c.id, "name": c.full_name, "expertise": c.expertise, "whatsapp": c.whatsapp, "experience": c.experience, "status": c.status, "created_at": str(c.created_at)} for c in candidates],
-        "visitors": [{"ip": v.ip_address, "page": v.page_visited, "device": v.device, "time": str(v.visited_at)} for v in visitors],
-        "stats": {
-            "total_contacts": len(contacts),
-            "total_reviews": len(reviews),
-            "pending_reviews": len([r for r in reviews if r.is_approved == "pending"]),
-            "approved_reviews": len([r for r in reviews if r.is_approved == "approved"]),
-            "total_candidates": len(candidates),
-            "total_visitors": len(visitors)
-        }
+        "services": [
+            {
+                "id": s.id,
+                "service_key": s.service_key,
+                "service_name": s.service_name,
+                "description": s.description,
+                "icon": s.icon,
+                "is_active": s.is_active,
+                "is_permanent": int(s.is_permanent or 0),
+                "display_order": int(s.display_order or 0),
+            }
+            for s in services
+        ]
     }
 
-@app.get("/api/admin/approve-review/{review_id}")
-def approve_review(review_id: int, password: str, db: Session = Depends(get_db)):
-    if not verify_password(password):
-        raise HTTPException(status_code=401, detail="Wrong password")
+
+@app.get("/api/pricing", tags=["Public"])
+def get_pricing(
+    service_key: Optional[str] = None,
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+):
+    query = db.query(PricingPackage)
+    if not include_inactive:
+        query = query.filter(PricingPackage.is_active == 1)
+    if service_key:
+        query = query.filter(PricingPackage.service_key == sanitize_key(service_key))
+    packages = query.order_by(PricingPackage.service_key, PricingPackage.display_order, PricingPackage.id).all()
+    return {
+        "packages": [
+            {
+                "id": p.id,
+                "service_key": p.service_key,
+                "package_name": p.package_name,
+                "price": p.price,
+                "currency": p.currency,
+                "description": p.description,
+                "features": p.features,
+                "is_popular": int(p.is_popular or 0),
+                "is_active": int(p.is_active or 0),
+                "display_order": int(p.display_order or 0),
+            }
+            for p in packages
+        ]
+    }
+
+
+# ============================================
+# ADMIN — HTML Panel & Authentication
+# ============================================
+@app.get("/admin", response_class=HTMLResponse, tags=["Admin"])
+def admin_panel():
+    if not ADMIN_TEMPLATE_PATH.exists():
+        return HTMLResponse("<h1>Admin panel template not found</h1>", status_code=404)
+    return ADMIN_TEMPLATE_PATH.read_text(encoding="utf-8")
+
+
+@app.post("/api/admin/login", tags=["Admin"])
+def admin_login(payload: AdminLoginRequest, request: Request, db: Session = Depends(get_db)):
+    ip = get_client_ip(request)
+    locked_for = login_guard.check_locked(ip)
+    if locked_for > 0:
+        log_audit(db, "login_locked", f"lockout {locked_for}s", ip, "blocked")
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many failed logins. Locked for {locked_for // 60 + 1} minute(s).",
+            headers={"Retry-After": str(locked_for)},
+        )
+
+    if not verify_admin_password(payload.password):
+        remaining = login_guard.record_failure(ip)
+        log_audit(db, "login_failed", f"remaining={remaining}", ip, "failed")
+        msg = (
+            f"Incorrect password. {remaining} attempt(s) remaining before temporary lockout."
+            if remaining > 0
+            else "Account locked for 15 minutes due to repeated failed attempts."
+        )
+        raise HTTPException(status_code=401, detail=msg)
+
+    login_guard.record_success(ip)
+    token, expires_in = issue_admin_token(ip)
+    log_audit(db, "login_success", "Bearer session issued", ip, "success")
+    return {
+        "success": True,
+        "token": token,
+        "expires_in": expires_in,
+        "using_default_password": is_using_default_password(),
+    }
+
+
+@app.post("/api/admin/logout", tags=["Admin"])
+def admin_logout(request: Request, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-admin-token", "")
+    revoke_admin_token(token)
+    log_audit(db, "logout", "session revoked", get_client_ip(request), "success")
+    return {"success": True, "message": "Signed out safely."}
+
+
+@app.get("/api/admin/session", tags=["Admin"])
+def admin_session(admin: dict = Depends(require_admin)):
+    return {
+        "authenticated": True,
+        "exp": admin.get("exp"),
+        "using_default_password": is_using_default_password(),
+    }
+
+
+# ============================================
+# ADMIN — Dashboard Master Data
+# ============================================
+@app.get("/api/admin/data", tags=["Admin"])
+def get_admin_data(db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
+    contacts = db.query(ContactSubmission).order_by(ContactSubmission.created_at.desc()).limit(200).all()
+    leads = db.query(Lead).order_by(Lead.created_at.desc()).limit(200).all()
+    reviews = db.query(Review).order_by(Review.created_at.desc()).limit(200).all()
+    candidates = db.query(Candidate).order_by(Candidate.created_at.desc()).limit(200).all()
+    visitors = db.query(Visitor).order_by(Visitor.visited_at.desc()).limit(80).all()
+    chat_logs = db.query(ChatLog).order_by(ChatLog.timestamp.desc()).limit(80).all()
+    unknown_queries = db.query(UnknownQuery).order_by(UnknownQuery.created_at.desc()).limit(60).all()
+    audit_logs = db.query(AdminAuditLog).order_by(AdminAuditLog.created_at.desc()).limit(50).all()
+    services = db.query(ServiceConfig).order_by(ServiceConfig.display_order, ServiceConfig.id).all()
+    packages = db.query(PricingPackage).order_by(PricingPackage.service_key, PricingPackage.display_order, PricingPackage.id).all()
+    analytics = get_analytics_summary(db)
+
+    failed_logins = sum(1 for a in audit_logs if a.action in ("login_failed", "login_locked"))
+
+    return {
+        "contacts": [
+            {
+                "id": c.id,
+                "name": c.name,
+                "email": c.email,
+                "phone": c.phone,
+                "service": c.service,
+                "message": c.message,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+            for c in contacts
+        ],
+        "leads": [
+            {
+                "id": l.id,
+                "name": l.name,
+                "whatsapp": l.whatsapp,
+                "inquiry_type": l.inquiry_type,
+                "details": l.details,
+                "status": l.status,
+                "created_at": l.created_at.isoformat() if l.created_at else None,
+            }
+            for l in leads
+        ],
+        "reviews": [
+            {
+                "id": r.id,
+                "client_name": r.client_name,
+                "rating": r.rating,
+                "review_text": r.review_text,
+                "whatsapp": r.whatsapp or "",
+                "status": r.is_approved,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in reviews
+        ],
+        "candidates": [
+            {
+                "id": c.id,
+                "name": c.full_name,
+                "expertise": c.expertise,
+                "whatsapp": c.whatsapp,
+                "email": c.email or "",
+                "experience": c.experience,
+                "portfolio_link": c.portfolio_link or "",
+                "message": c.message or "",
+                "status": c.status,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+            for c in candidates
+        ],
+        "visitors": [
+            {
+                "id": v.id,
+                "ip": v.ip_address,
+                "page": v.page_visited,
+                "referrer": v.referrer or "",
+                "device": v.device or "Unknown",
+                "browser": v.browser or "Unknown",
+                "os": v.os or "Unknown",
+                "time": v.visited_at.isoformat() if v.visited_at else None,
+            }
+            for v in visitors
+        ],
+        "chat_logs": [
+            {
+                "id": cl.id,
+                "user_id": cl.user_id,
+                "user_message": cl.user_message,
+                "bot_response": cl.bot_response,
+                "timestamp": cl.timestamp.isoformat() if cl.timestamp else None,
+            }
+            for cl in chat_logs
+        ],
+        "unknown_queries": [
+            {
+                "id": u.id,
+                "user_id": u.user_id,
+                "message": u.message,
+                "created_at": u.created_at.isoformat() if u.created_at else None,
+            }
+            for u in unknown_queries
+        ],
+        "audit_logs": [
+            {
+                "id": a.id,
+                "action": a.action,
+                "target": a.target,
+                "ip": a.ip_address,
+                "status": a.status,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in audit_logs
+        ],
+        "services": [
+            {
+                "id": s.id,
+                "service_key": s.service_key,
+                "service_name": s.service_name,
+                "description": s.description,
+                "icon": s.icon,
+                "is_active": s.is_active,
+                "is_permanent": int(s.is_permanent or 0),
+                "display_order": int(s.display_order or 0),
+            }
+            for s in services
+        ],
+        "packages": [
+            {
+                "id": p.id,
+                "service_key": p.service_key,
+                "package_name": p.package_name,
+                "price": p.price,
+                "currency": p.currency,
+                "description": p.description,
+                "features": p.features,
+                "is_popular": int(p.is_popular or 0),
+                "is_active": int(p.is_active or 0),
+                "display_order": int(p.display_order or 0),
+            }
+            for p in packages
+        ],
+        "analytics": analytics,
+        "security_status": {
+            "bearer_auth_enabled": True,
+            "brute_force_guard_enabled": True,
+            "active_lockouts": login_guard.active_lockouts_count(),
+            "recent_failed_logins": failed_logins,
+            "using_default_password": is_using_default_password(),
+            "debug_docs_exposed": DEBUG_MODE,
+            "cors_origins_count": len(get_allowed_origins()),
+        },
+        "stats": {
+            "total_contacts": db.query(ContactSubmission).count(),
+            "total_leads": db.query(Lead).count(),
+            "new_leads": db.query(Lead).filter(Lead.status == "new").count(),
+            "total_reviews": db.query(Review).count(),
+            "pending_reviews": db.query(Review).filter(Review.is_approved == "pending").count(),
+            "approved_reviews": db.query(Review).filter(Review.is_approved == "approved").count(),
+            "total_candidates": db.query(Candidate).count(),
+            "total_visitors": analytics["total_visitors"],
+            "unique_visitors": analytics["unique_visitors"],
+            "today_visitors": analytics["today_visitors"],
+            "total_chats": db.query(ChatLog).count(),
+            "unknown_queries_count": db.query(UnknownQuery).count(),
+            "active_services": sum(1 for s in services if s.is_active == "active"),
+            "total_services": len(services),
+            "total_packages": len(packages),
+        },
+    }
+
+
+# ============================================
+# ADMIN — Reviews, Leads, Contacts, Candidates Management
+# ============================================
+@app.post("/api/admin/reviews/{review_id}/status", tags=["Admin"])
+def update_review_status(
+    review_id: int,
+    body: StatusUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    allowed = {"approved", "rejected", "pending"}
+    if body.status not in allowed:
+        raise HTTPException(status_code=400, detail=f"Status must be one of {sorted(allowed)}")
     review = db.query(Review).filter(Review.id == review_id).first()
     if not review:
         raise HTTPException(status_code=404, detail="Review not found")
-    review.is_approved = "approved"
+    review.is_approved = body.status
     db.commit()
-    print(f"✅ Review {review_id} approved")
-    return {"success": True, "message": "Review approved"}
+    log_audit(db, f"review_{body.status}", f"#{review_id} {review.client_name}", get_client_ip(request))
+    return {"success": True, "message": f"Review marked as {body.status}."}
 
-# ============================================
-# SEED DEFAULT DATA (runs once)
-# ============================================
-def seed_default_data(db):
-    # Seed Services
-    if db.query(ServiceConfig).count() == 0:
-        defaults = [
-            ServiceConfig(service_key="graphic_design", service_name="Graphic Design", description="Logo, banner, poster, business card, social media posts, and complete brand identity.", icon="🎨", is_active="active", is_permanent=1, display_order=1),
-            ServiceConfig(service_key="web_development", service_name="Web Development", description="Business websites, e-commerce stores, landing pages, and web applications.", icon="💻", is_active="active", is_permanent=1, display_order=2),
-            ServiceConfig(service_key="erp_software", service_name="ERP Software", description="Inventory management, billing system, sales tracking, and reporting tools.", icon="📊", is_active="coming_soon", is_permanent=1, display_order=3),
-            ServiceConfig(service_key="social_media", service_name="Social Media Marketing", description="Meta ads management, content creation, page growth, and engagement strategies.", icon="📱", is_active="coming_soon", is_permanent=1, display_order=4),
-            ServiceConfig(service_key="ai_automation", service_name="AI Automation", description="Custom AI chatbots, workflow automation, lead generation bots, and AI agents.", icon="🤖", is_active="coming_soon", is_permanent=1, display_order=5),
-            ServiceConfig(service_key="custom_software", service_name="Custom Software", description="Tailored desktop applications, business tools, and automation solutions.", icon="⚙️", is_active="coming_soon", is_permanent=1, display_order=6),
-        ]
-        for s in defaults:
-            db.add(s)
 
-    # Seed Pricing
-    if db.query(PricingPackage).count() == 0:
-        packages = [
-            # Graphic Design
-            PricingPackage(service_key="graphic_design", package_name="Logo Only", price=500, description="Perfect for startups & small shops", features='["1 Unique Logo Concept","High Resolution PNG + Vector","2 Free Revisions","Same Day Delivery (6-8 hrs)","Commercial Rights"]', is_popular=0, display_order=1),
-            PricingPackage(service_key="graphic_design", package_name="Starter Branding", price=1200, description="Most chosen by businesses", features='["Logo + Business Card + Letterhead","PNG + PDF + Vector","Unlimited Revisions","Same Day Delivery","Commercial Rights + Source File"]', is_popular=1, display_order=2),
-            PricingPackage(service_key="graphic_design", package_name="Complete Branding", price=2000, description="Full brand identity package", features='["Logo + Card + Banner + FB Cover","All Formats (PNG, PDF, SVG)","Unlimited Revisions","Priority Delivery","Complete Brand Guide","1 Month Free Support"]', is_popular=0, display_order=3),
-            PricingPackage(service_key="graphic_design", package_name="Premium Identity Pack", price=3500, description="Ultimate branding solution", features='["Everything in Complete Branding","Social Media Kit (5 templates)","Company Profile Design","48hr Delivery","Dedicated Support"]', is_popular=0, display_order=4),
-            # Web Development
-            PricingPackage(service_key="web_development", package_name="Starter Landing Page", price=7000, description="Single page professional site", features='["1-Page Responsive Site","WhatsApp/Contact Integration","Free Netlify Hosting Setup","Mobile Optimized","Basic SEO"]', is_popular=0, display_order=1),
-            PricingPackage(service_key="web_development", package_name="Business Website", price=15000, description="Complete business presence", features='["3-5 Pages (Home,About,Services,Contact)","Mobile Responsive","Basic SEO Setup","Domain Setup Support","WhatsApp Integration"]', is_popular=1, display_order=2),
-            PricingPackage(service_key="web_development", package_name="Premium Business Site", price=25000, description="Advanced business website", features='["Up to 8 Pages","Custom Design","Blog/CMS","Advanced SEO","Analytics Setup","1 Month Support"]', is_popular=0, display_order=3),
-            PricingPackage(service_key="web_development", package_name="E-commerce Starter", price=40000, description="Start selling online", features='["Product Catalog (30 items)","Cart & Checkout","EasyPaisa/JazzCash/COD","Mobile Responsive","Order Management"]', is_popular=0, display_order=4),
-        ]
-        for p in packages:
-            db.add(p)
-
+@app.delete("/api/admin/reviews/{review_id}", tags=["Admin"])
+def delete_review(
+    review_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=404, detail="Review not found")
+    name = review.client_name
+    db.delete(review)
     db.commit()
+    log_audit(db, "review_deleted", f"#{review_id} {name}", get_client_ip(request))
+    return {"success": True, "message": "Review deleted."}
 
-@app.on_event("startup")
-async def startup_event():
-    db = next(get_db())
-    try:
-        seed_default_data(db)
-        print("✅ Default data seeded")
-    except Exception as e:
-        print(f"Seed error: {e}")
-    finally:
-        db.close()
+
+@app.patch("/api/admin/leads/{lead_id}", tags=["Admin"])
+def update_lead_status(
+    lead_id: int,
+    body: StatusUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    allowed = {"new", "contacted", "converted", "closed"}
+    if body.status not in allowed:
+        raise HTTPException(status_code=400, detail=f"Status must be one of {sorted(allowed)}")
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    lead.status = body.status
+    db.commit()
+    log_audit(db, "lead_status", f"#{lead_id} -> {body.status}", get_client_ip(request))
+    return {"success": True, "message": f"Lead updated to {body.status}."}
+
+
+@app.delete("/api/admin/leads/{lead_id}", tags=["Admin"])
+def delete_lead(
+    lead_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    db.delete(lead)
+    db.commit()
+    log_audit(db, "lead_deleted", f"#{lead_id}", get_client_ip(request))
+    return {"success": True, "message": "Lead deleted."}
+
+
+@app.delete("/api/admin/contacts/{contact_id}", tags=["Admin"])
+def delete_contact(
+    contact_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    contact = db.query(ContactSubmission).filter(ContactSubmission.id == contact_id).first()
+    if not contact:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    db.delete(contact)
+    db.commit()
+    log_audit(db, "contact_deleted", f"#{contact_id}", get_client_ip(request))
+    return {"success": True, "message": "Contact deleted."}
+
+
+@app.patch("/api/admin/candidates/{candidate_id}", tags=["Admin"])
+def update_candidate_status(
+    candidate_id: int,
+    body: StatusUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    allowed = {"new", "shortlisted", "hired", "rejected"}
+    if body.status not in allowed:
+        raise HTTPException(status_code=400, detail=f"Status must be one of {sorted(allowed)}")
+    cand = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+    if not cand:
+        raise HTTPException(status_code=404, detail="Candidate not found")
+    cand.status = body.status
+    db.commit()
+    log_audit(db, "candidate_status", f"#{candidate_id} -> {body.status}", get_client_ip(request))
+    return {"success": True, "message": f"Candidate marked {body.status}."}
+
+
+@app.delete("/api/admin/candidates/{candidate_id}", tags=["Admin"])
+def delete_candidate(
+    candidate_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    cand = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+    if not cand:
+        raise HTTPException(status_code=404, detail="Candidate not found")
+    db.delete(cand)
+    db.commit()
+    log_audit(db, "candidate_deleted", f"#{candidate_id}", get_client_ip(request))
+    return {"success": True, "message": "Candidate removed."}
+
+
+@app.delete("/api/admin/unknown-queries/{query_id}", tags=["Admin"])
+def delete_unknown_query(
+    query_id: int,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    q = db.query(UnknownQuery).filter(UnknownQuery.id == query_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Query not found")
+    db.delete(q)
+    db.commit()
+    return {"success": True, "message": "Unknown query dismissed."}
+
 
 # ============================================
-# PUBLIC — Services & Pricing APIs
+# ADMIN — Service & Pricing Management
 # ============================================
-@app.get("/api/services")
-def get_services(db: Session = Depends(get_db)):
-    services = db.query(ServiceConfig).order_by(ServiceConfig.display_order).all()
-    return {"services": [
-        {"id": s.id, "service_key": s.service_key, "service_name": s.service_name,
-         "description": s.description, "icon": s.icon, "is_active": s.is_active,
-         "is_permanent": s.is_permanent, "display_order": s.display_order}
-        for s in services
-    ]}
-
-@app.get("/api/pricing")
-def get_pricing(db: Session = Depends(get_db)):
-    packages = db.query(PricingPackage).filter(
-        PricingPackage.is_active == 1
-    ).order_by(PricingPackage.service_key, PricingPackage.display_order).all()
-    return {"packages": [
-        {"id": p.id, "service_key": p.service_key, "package_name": p.package_name,
-         "price": p.price, "currency": p.currency, "description": p.description,
-         "features": p.features, "is_popular": p.is_popular, "display_order": p.display_order}
-        for p in packages
-    ]}
-
-# ============================================
-# ADMIN — Services Management
-# ============================================
-@app.post("/api/admin/service/toggle")
-def toggle_service(data: dict, db: Session = Depends(get_db)):
-    if not verify_password(data.get("password", "")):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    service = db.query(ServiceConfig).filter(ServiceConfig.service_key == data.get("service_key")).first()
+@app.post("/api/admin/service/toggle", tags=["Admin"])
+def toggle_service(
+    data: ServiceToggleRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    key = sanitize_key(data.service_key)
+    service = db.query(ServiceConfig).filter(ServiceConfig.service_key == key).first()
     if not service:
         raise HTTPException(status_code=404, detail="Service not found")
-    service.is_active = "active" if service.is_active == "coming_soon" else "coming_soon"
+    service.is_active = "active" if service.is_active != "active" else "coming_soon"
     db.commit()
+    log_audit(db, "service_toggled", f"{key} -> {service.is_active}", get_client_ip(request))
     return {"success": True, "new_status": service.is_active, "service": service.service_name}
 
-@app.post("/api/admin/service/add")
 
-def add_service(data: dict, db: Session = Depends(get_db)):
-    if not verify_password(data.get("password", "")):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    try:
-        existing = db.query(ServiceConfig).filter(
-            ServiceConfig.service_key == data.get("service_key")
-        ).first()
-        if existing:
-            raise HTTPException(status_code=400, detail="Service key already exists")
-        service = ServiceConfig(
-            service_key=str(data.get("service_key", ""))[:50],
-            service_name=str(data.get("service_name", ""))[:100],
-            description=str(data.get("description", ""))[:500],
-            icon=str(data.get("icon", "🔧"))[:10],
-            is_active=str(data.get("is_active", "coming_soon")),
-            is_permanent=0,
-            display_order=int(data.get("display_order", 99))
-        )
-        db.add(service)
-        db.commit()
-        db.refresh(service)
-        return {"success": True, "message": "Service added", "id": service.id}
-    except HTTPException:
-        raise
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.delete("/api/admin/service/{service_key}")
-def delete_service(service_key: str, password: str, db: Session = Depends(get_db)):
-    if not verify_password(password):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    service = db.query(ServiceConfig).filter(ServiceConfig.service_key == service_key).first()
-    if not service:
-        raise HTTPException(status_code=404, detail="Service not found")
-    if service.is_permanent == 1:
-        raise HTTPException(status_code=403, detail="Cannot delete permanent service")
-    db.delete(service)
-    db.commit()
-    return {"success": True, "message": "Service deleted"}
-
-# ============================================
-# ADMIN — Pricing Management
-# ============================================
-@app.post("/api/admin/pricing/add")
-def add_pricing(data: dict, db: Session = Depends(get_db)):
-    if not verify_password(data.get("password", "")):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    package = PricingPackage(
-        service_key=data.get("service_key", "")[:50],
-        package_name=data.get("package_name", "")[:100],
-        price=int(data.get("price", 0)),
-        currency=data.get("currency", "PKR"),
-        description=data.get("description", "")[:500],
-        features=data.get("features", "[]"),
-        is_popular=int(data.get("is_popular", 0)),
-        is_active=1,
-        display_order=data.get("display_order", 99)
+@app.post("/api/admin/service/add", tags=["Admin"])
+def add_service(
+    data: ServiceAddRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    key = sanitize_key(data.service_key)
+    if not key:
+        raise HTTPException(status_code=400, detail="Invalid service key.")
+    if db.query(ServiceConfig).filter(ServiceConfig.service_key == key).first():
+        raise HTTPException(status_code=400, detail="Service key already exists.")
+    status = "active" if data.is_active == "active" else "coming_soon"
+    svc = ServiceConfig(
+        service_key=key,
+        service_name=sanitize_text(data.service_name, 100),
+        description=sanitize_text(data.description, 500),
+        icon=sanitize_text(data.icon, 40) or "fa-solid fa-sparkles",
+        is_active=status,
+        is_permanent=0,
+        display_order=data.display_order,
     )
-    db.add(package)
+    db.add(svc)
     db.commit()
-    return {"success": True, "message": "Package added", "id": package.id}
+    log_audit(db, "service_added", f"{key} ({svc.service_name})", get_client_ip(request))
+    return {"success": True, "message": "Service added!", "id": svc.id}
 
-@app.put("/api/admin/pricing/{package_id}")
-def update_pricing(package_id: int, data: dict, db: Session = Depends(get_db)):
-    if not verify_password(data.get("password", "")):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    package = db.query(PricingPackage).filter(PricingPackage.id == package_id).first()
-    if not package:
+
+@app.put("/api/admin/service/{service_key}", tags=["Admin"])
+def update_service(
+    service_key: str,
+    data: ServiceUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    key = sanitize_key(service_key)
+    svc = db.query(ServiceConfig).filter(ServiceConfig.service_key == key).first()
+    if not svc:
+        raise HTTPException(status_code=404, detail="Service not found")
+    if data.service_name is not None:
+        svc.service_name = sanitize_text(data.service_name, 100)
+    if data.description is not None:
+        svc.description = sanitize_text(data.description, 500)
+    if data.icon is not None:
+        svc.icon = sanitize_text(data.icon, 40)
+    if data.is_active in ("active", "coming_soon"):
+        svc.is_active = data.is_active
+    if data.display_order is not None:
+        svc.display_order = data.display_order
+    db.commit()
+    log_audit(db, "service_updated", key, get_client_ip(request))
+    return {"success": True, "message": "Service updated!"}
+
+
+@app.delete("/api/admin/service/{service_key}", tags=["Admin"])
+def delete_service(
+    service_key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    key = sanitize_key(service_key)
+    svc = db.query(ServiceConfig).filter(ServiceConfig.service_key == key).first()
+    if not svc:
+        raise HTTPException(status_code=404, detail="Service not found")
+    if int(svc.is_permanent or 0) == 1:
+        raise HTTPException(status_code=403, detail="Permanent core services cannot be deleted — toggle to Coming Soon instead.")
+    db.delete(svc)
+    db.commit()
+    log_audit(db, "service_deleted", key, get_client_ip(request))
+    return {"success": True, "message": "Service deleted!"}
+
+
+@app.post("/api/admin/pricing/add", tags=["Admin"])
+def add_pricing(
+    data: PricingAddRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    pkg = PricingPackage(
+        service_key=sanitize_key(data.service_key),
+        package_name=sanitize_text(data.package_name, 100),
+        price=data.price,
+        currency=sanitize_text(data.currency, 15) or "PKR",
+        description=sanitize_text(data.description, 500),
+        features=_normalize_features(data.features),
+        is_popular=int(data.is_popular),
+        is_active=1,
+        display_order=data.display_order,
+    )
+    db.add(pkg)
+    db.commit()
+    log_audit(db, "pricing_added", f"{pkg.service_key}:{pkg.package_name} ({pkg.price})", get_client_ip(request))
+    return {"success": True, "message": "Pricing package added!", "id": pkg.id}
+
+
+@app.put("/api/admin/pricing/{package_id}", tags=["Admin"])
+def update_pricing(
+    package_id: int,
+    data: PricingUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    pkg = db.query(PricingPackage).filter(PricingPackage.id == package_id).first()
+    if not pkg:
         raise HTTPException(status_code=404, detail="Package not found")
-    if "package_name" in data: package.package_name = data["package_name"][:100]
-    if "price" in data: package.price = int(data["price"])
-    if "description" in data: package.description = data["description"][:500]
-    if "features" in data: package.features = data["features"]
-    if "is_popular" in data: package.is_popular = int(data["is_popular"])
-    if "is_active" in data: package.is_active = int(data["is_active"])
+    if data.service_key is not None:
+        pkg.service_key = sanitize_key(data.service_key)
+    if data.package_name is not None:
+        pkg.package_name = sanitize_text(data.package_name, 100)
+    if data.price is not None:
+        pkg.price = data.price
+    if data.currency is not None:
+        pkg.currency = sanitize_text(data.currency, 15)
+    if data.description is not None:
+        pkg.description = sanitize_text(data.description, 500)
+    if data.features is not None:
+        pkg.features = _normalize_features(data.features)
+    if data.is_popular is not None:
+        pkg.is_popular = int(data.is_popular)
+    if data.is_active is not None:
+        pkg.is_active = int(data.is_active)
+    if data.display_order is not None:
+        pkg.display_order = data.display_order
     db.commit()
-    return {"success": True, "message": "Package updated"}
+    log_audit(db, "pricing_updated", f"#{package_id} {pkg.package_name}", get_client_ip(request))
+    return {"success": True, "message": "Package updated!"}
 
-@app.delete("/api/admin/pricing/{package_id}")
-def delete_pricing(package_id: int, password: str, db: Session = Depends(get_db)):
-    if not verify_password(password):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    package = db.query(PricingPackage).filter(PricingPackage.id == package_id).first()
-    if not package:
+
+@app.delete("/api/admin/pricing/{package_id}", tags=["Admin"])
+def delete_pricing(
+    package_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    pkg = db.query(PricingPackage).filter(PricingPackage.id == package_id).first()
+    if not pkg:
         raise HTTPException(status_code=404, detail="Package not found")
-    db.delete(package)
+    name = pkg.package_name
+    db.delete(pkg)
     db.commit()
-    return {"success": True, "message": "Package deleted"}
+    log_audit(db, "pricing_deleted", f"#{package_id} {name}", get_client_ip(request))
+    return {"success": True, "message": "Package deleted!"}
+
 
 # ============================================
-# STATIC FILES — FRONTEND SERVE
+# ADMIN — Safe CSV Export (Formula Injection Protected)
 # ============================================
-app.mount("/frontend", StaticFiles(directory="../frontend"), name="frontend")
+def _csv_safe(val) -> str:
+    s = "" if val is None else str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
+
+@app.get("/api/admin/export/{table}", tags=["Admin"])
+def export_csv(
+    table: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    if table == "contacts":
+        writer.writerow(["ID", "Name", "Email", "Phone", "Service", "Message", "Created At"])
+        for c in db.query(ContactSubmission).order_by(ContactSubmission.created_at.desc()).all():
+            writer.writerow([c.id, _csv_safe(c.name), _csv_safe(c.email), _csv_safe(c.phone), _csv_safe(c.service), _csv_safe(c.message), c.created_at])
+    elif table == "leads":
+        writer.writerow(["ID", "Name", "WhatsApp", "Inquiry Type", "Details", "Status", "Created At"])
+        for l in db.query(Lead).order_by(Lead.created_at.desc()).all():
+            writer.writerow([l.id, _csv_safe(l.name), _csv_safe(l.whatsapp), _csv_safe(l.inquiry_type), _csv_safe(l.details), _csv_safe(l.status), l.created_at])
+    elif table == "candidates":
+        writer.writerow(["ID", "Name", "Expertise", "WhatsApp", "Email", "Experience", "Portfolio", "Status", "Created At"])
+        for c in db.query(Candidate).order_by(Candidate.created_at.desc()).all():
+            writer.writerow([c.id, _csv_safe(c.full_name), _csv_safe(c.expertise), _csv_safe(c.whatsapp), _csv_safe(c.email), _csv_safe(c.experience), _csv_safe(c.portfolio_link), _csv_safe(c.status), c.created_at])
+    elif table == "reviews":
+        writer.writerow(["ID", "Client", "Rating", "Review", "Status", "Created At"])
+        for r in db.query(Review).order_by(Review.created_at.desc()).all():
+            writer.writerow([r.id, _csv_safe(r.client_name), r.rating, _csv_safe(r.review_text), _csv_safe(r.is_approved), r.created_at])
+    else:
+        raise HTTPException(status_code=400, detail="Unknown export table.")
+
+    log_audit(db, "csv_export", table, get_client_ip(request))
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="mtechify_{table}.csv"'},
+    )
+
 
 # ============================================
-# RUN
+# STATIC FILES — Frontend Mount
 # ============================================
+if FRONTEND_DIR.exists():
+    app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8001)
+    uvicorn.run("app:app", host="127.0.0.1", port=8001, reload=True)

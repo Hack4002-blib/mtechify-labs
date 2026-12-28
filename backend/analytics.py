@@ -1,104 +1,104 @@
-# backend/analytics.py
-from database import Base, SessionLocal
-from sqlalchemy import Column, Integer, String, DateTime, Text
-from datetime import datetime
-import os
+# MTechify/backend/analytics.py
+# ============================================
+# MTechify Labs — Analytics Module
+# Visitor tracking & dashboard analytics
+# ============================================
 
-class Visitor(Base):
-    __tablename__ = "visitors"
-    
-    id = Column(Integer, primary_key=True)
-    ip_address = Column(String(50))
-    user_agent = Column(Text)
-    page_visited = Column(String(200))
-    referrer = Column(String(500))
-    country = Column(String(100))
-    city = Column(String(100))
-    device = Column(String(50))  # mobile, tablet, desktop
-    browser = Column(String(50))
-    os = Column(String(50))
-    visited_at = Column(DateTime, default=datetime.now)
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, Column, String, Integer, DateTime, Index
+from sqlalchemy.orm import Session
+
+from database import SessionLocal, Base, engine, Visitor, utc_now
+
 
 class PageView(Base):
+    """Track individual page views with session & time spent."""
     __tablename__ = "page_views"
-    
-    id = Column(Integer, primary_key=True)
-    session_id = Column(String(100))
-    page_url = Column(String(500))
-    time_spent = Column(Integer, default=0)  # seconds
-    viewed_at = Column(DateTime, default=datetime.now)
 
-def track_visitor(ip, user_agent, page, referrer, country="Pakistan", city="Unknown", device="desktop", browser="Unknown", os="Unknown"):
-    """Track website visitors"""
-    db = SessionLocal()
-    try:
-        visitor = Visitor(
-            ip_address=ip,
-            user_agent=user_agent[:500],
-            page_visited=page,
-            referrer=referrer,
-            country=country,
-            city=city,
-            device=device,
-            browser=browser,
-            os=os
-        )
-        db.add(visitor)
-        db.commit()
-        return visitor.id
-    except Exception as e:
-        print(f"Error tracking visitor: {e}")
-        return None
-    finally:
-        db.close()
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String(100), nullable=True)
+    page_url = Column(String(500), nullable=True)
+    time_spent = Column(Integer, default=0)
+    viewed_at = Column(DateTime, default=utc_now, nullable=False)
 
-def get_analytics_data():
-    """Get analytics for dashboard"""
-    db = SessionLocal()
+    __table_args__ = (
+        Index("ix_pageviews_session", "session_id"),
+        Index("ix_pageviews_time", "viewed_at"),
+    )
+
+
+PageView.__table__.create(bind=engine, checkfirst=True)
+
+
+def get_analytics_summary(db: Session) -> dict:
+    """Compute compact analytics summary using an existing DB session."""
     try:
-        from sqlalchemy import func
-        
-        # Today's visitors
-        today = datetime.now().date()
-        today_visitors = db.query(Visitor).filter(
-            func.date(Visitor.visited_at) == today
-        ).count()
-        
-        # This week visitors
-        from datetime import timedelta
-        week_ago = datetime.now() - timedelta(days=7)
-        week_visitors = db.query(Visitor).filter(
-            Visitor.visited_at >= week_ago
-        ).count()
-        
-        # Total visitors
+        now = utc_now()
+        today = now.date()
+        week_ago = now - timedelta(days=7)
+        month_ago = now - timedelta(days=30)
+
         total_visitors = db.query(Visitor).count()
-        
-        # Unique IPs
         unique_visitors = db.query(Visitor.ip_address).distinct().count()
-        
-        # Devices breakdown
-        devices = db.query(Visitor.device, func.count(Visitor.id)).group_by(Visitor.device).all()
-        
-        # Pages visited
-        pages = db.query(Visitor.page_visited, func.count(Visitor.id)).group_by(Visitor.page_visited).all()
-        
-        # Recent visitors (last 10)
-        recent = db.query(Visitor).order_by(Visitor.visited_at.desc()).limit(10).all()
-        
+        today_visitors = db.query(Visitor).filter(func.date(Visitor.visited_at) == today).count()
+        week_visitors = db.query(Visitor).filter(Visitor.visited_at >= week_ago).count()
+        month_visitors = db.query(Visitor).filter(Visitor.visited_at >= month_ago).count()
+
+        devices = [
+            {"name": (d[0] or "Unknown").capitalize(), "count": d[1]}
+            for d in db.query(Visitor.device, func.count(Visitor.id)).group_by(Visitor.device).all()
+        ]
+        browsers = [
+            {"name": b[0] or "Unknown", "count": b[1]}
+            for b in db.query(Visitor.browser, func.count(Visitor.id)).group_by(Visitor.browser).all()
+        ]
+        daily = [
+            {"date": str(row[0]), "count": row[1]}
+            for row in (
+                db.query(func.date(Visitor.visited_at), func.count(Visitor.id))
+                .filter(Visitor.visited_at >= week_ago)
+                .group_by(func.date(Visitor.visited_at))
+                .order_by(func.date(Visitor.visited_at))
+                .all()
+            )
+        ]
+
         return {
-            "today_visitors": today_visitors,
-            "week_visitors": week_visitors,
             "total_visitors": total_visitors,
             "unique_visitors": unique_visitors,
-            "devices": [{"name": d[0], "count": d[1]} for d in devices],
-            "pages": [{"url": p[0], "count": p[1]} for p in pages],
-            "recent": [{
-                "ip": v.ip_address,
-                "page": v.page_visited,
-                "device": v.device,
-                "time": v.visited_at.strftime("%Y-%m-%d %H:%M")
-            } for v in recent]
+            "today_visitors": today_visitors,
+            "week_visitors": week_visitors,
+            "month_visitors": month_visitors,
+            "devices": devices,
+            "browsers": browsers,
+            "daily_visitors": daily,
         }
+    except Exception:
+        return {
+            "total_visitors": 0,
+            "unique_visitors": 0,
+            "today_visitors": 0,
+            "week_visitors": 0,
+            "month_visitors": 0,
+            "devices": [],
+            "browsers": [],
+            "daily_visitors": [],
+        }
+
+
+def cleanup_old_visitors(days: int = 90) -> int:
+    """Delete visitor records older than N days."""
+    db = SessionLocal()
+    try:
+        cutoff = utc_now() - timedelta(days=days)
+        deleted = db.query(Visitor).filter(Visitor.visited_at < cutoff).delete()
+        db.commit()
+        return deleted
+    except Exception:
+        db.rollback()
+        return 0
     finally:
         db.close()

@@ -1,0 +1,17 @@
+# MTechify Labs — Search Engine Crawl Directives
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Explicit social preview crawlers (WhatsApp, Facebook, LinkedIn, X)
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+Sitemap: https://mtechify-labs.netlify.app/sitemap.xml

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://mtechify-labs.netlify.app/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/og-preview.jpg</image:loc>
+      <image:title>MTechify Labs — Digital Agency Pakistan (Design, Video Editing, Social Media Marketing, Web Dev &amp; Smart ERP)</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/logo.png</image:loc>
+      <image:title>MTechify Labs Official Logo</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/signature_card.webp</image:loc>
+      <image:title>Signature Stone Brand Identity Package by MTechify Labs</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/brightex_post.webp</image:loc>
+      <image:title>Brightex Lighting Social Media Campaign by MTechify Labs</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mtechify-labs.netlify.app/assets/images/portfolio/silk_logo.webp</image:loc>
+      <image:title>Silk Petroleum 3D Logo Design by MTechify Labs</image:title>
+    </image:image>
+  </url>
+</urlset>

@@ -1,532 +1,1225 @@
-<!-- backend/templates/admin.html -->
-<!-- backend/templates/admin.html -->
+<!-- MTechify/backend/templates/admin.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MTechify Admin Dashboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Poppins', sans-serif; background: #f5f7fb; }
-        .login-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1A3C6E, #0F2A4A); }
-        .login-box { background: white; border-radius: 16px; padding: 40px; width: 100%; max-width: 400px; text-align: center; }
-        .login-box h2 { color: #1A3C6E; margin-bottom: 8px; }
-        .login-box p { color: #666; font-size: 0.85rem; margin-bottom: 24px; }
-        .login-box input { width: 100%; padding: 14px; margin-bottom: 16px; border: 1px solid #ddd; border-radius: 8px; font-family: inherit; font-size: 1rem; }
-        .login-box button { width: 100%; padding: 14px; background: #F59E0B; color: #1A3C6E; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 1rem; }
-        .dashboard { display: none; }
-        .dashboard-header { background: #1A3C6E; color: white; padding: 16px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-        .dashboard-header h1 { font-size: 1.2rem; }
-        .header-btns { display: flex; gap: 10px; }
-        .btn-refresh { background: #17a2b8; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
-        .btn-logout { background: #dc3545; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
-        .tabs { display: flex; background: white; border-bottom: 2px solid #e5e7eb; padding: 0 28px; overflow-x: auto; }
-        .tab-btn { padding: 14px 20px; border: none; background: none; cursor: pointer; font-family: inherit; font-size: 0.9rem; font-weight: 500; color: #6B7280; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; transition: all 0.2s; }
-        .tab-btn.active { color: #1A3C6E; border-bottom-color: #F59E0B; font-weight: 600; }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; padding: 24px 28px; }
-        .stat-card { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-left: 4px solid #F59E0B; }
-        .stat-card h3 { font-size: 0.78rem; color: #666; margin-bottom: 8px; }
-        .stat-card .number { font-size: 2rem; font-weight: 700; color: #1A3C6E; }
-        .section { background: white; margin: 20px 28px; border-radius: 12px; padding: 22px; overflow-x: auto; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
-        .section h2 { color: #1A3C6E; font-size: 1.1rem; }
-        table { width: 100%; border-collapse: collapse; min-width: 480px; }
-        th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid #f0f0f0; font-size: 0.88rem; }
-        th { background: #f8f9fa; font-weight: 600; color: #374151; }
-        tr:hover td { background: #fafafa; }
-        .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
-        .badge-active { background: #d1fae5; color: #065f46; }
-        .badge-soon { background: #f3f4f6; color: #6B7280; }
-        .badge-pending { background: #fef3c7; color: #92400e; }
-        .badge-approved { background: #d1fae5; color: #065f46; }
-        .badge-permanent { background: #dbeafe; color: #1e40af; font-size: 0.7rem; }
-        .btn-sm { padding: 5px 12px; border-radius: 6px; border: none; cursor: pointer; font-size: 0.8rem; font-weight: 600; }
-        .btn-toggle-active { background: #fef3c7; color: #92400e; }
-        .btn-toggle-soon { background: #d1fae5; color: #065f46; }
-        .btn-approve { background: #28a745; color: white; }
-        .btn-edit { background: #F59E0B; color: #1A3C6E; }
-        .btn-delete { background: #fee2e2; color: #dc2626; }
-        .btn-add { background: #1A3C6E; color: white; padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
-        .btn-save { background: #F59E0B; color: #1A3C6E; padding: 10px 22px; border-radius: 8px; border: none; cursor: pointer; font-weight: 700; width: 100%; margin-top: 8px; }
-        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 9999; align-items: center; justify-content: center; padding: 20px; }
-        .modal-overlay.open { display: flex; }
-        .modal { background: white; border-radius: 16px; padding: 28px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
-        .modal h3 { color: #1A3C6E; margin-bottom: 20px; font-size: 1.1rem; }
-        .modal label { display: block; font-size: 0.85rem; font-weight: 600; color: #374151; margin-bottom: 5px; margin-top: 14px; }
-        .modal input, .modal select, .modal textarea { width: 100%; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-family: inherit; font-size: 0.9rem; }
-        .modal textarea { resize: vertical; min-height: 80px; }
-        .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
-        .btn-cancel { background: #f3f4f6; color: #374151; padding: 10px 22px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; flex: 1; }
-        #adminToast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); padding: 12px 24px; border-radius: 8px; color: white; font-weight: 600; font-size: 0.9rem; z-index: 99999; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.2); }
-        @media (max-width: 768px) { .stats-grid { padding: 16px; } .section { margin: 14px; padding: 16px; } th, td { font-size: 0.78rem; padding: 8px; } .tabs { padding: 0 14px; } }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MTechify Labs — Studio Command Center</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230F2A4A' stroke='%23F59E0B' stroke-width='4'/><text x='50' y='66' font-size='38' text-anchor='middle' fill='%23F59E0B' font-weight='800' font-family='system-ui'>MT</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root {
+      --navy-950: #07162B;
+      --navy-900: #0B1F3A;
+      --navy-800: #0F2A4A;
+      --navy-700: #1A3C6E;
+      --bg: #F4F7FB;
+      --bg-2: #EEF2F8;
+      --card: #FFFFFF;
+      --elev: #F8FAFC;
+      --input: #F8FAFC;
+      --border: #E2E8F0;
+      --border-h: #CBD5E1;
+      --border-a: rgba(212,175,55,0.48);
+      --text: #0B1F3A;
+      --text-2: #334863;
+      --muted: #64748B;
+      --accent: #F59E0B;
+      --accent-l: #D97706;
+      --accent-g: rgba(245,158,11,0.12);
+      --green: #16A34A;
+      --red: #DC2626;
+      --blue: #2563EB;
+      --purple: #7C3AED;
+      --radius: 14px;
+      --radius-s: 9px;
+      --font: 'Inter', -apple-system, sans-serif;
+      --display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+      --shadow: 0 10px 28px -14px rgba(11,31,58,0.12), 0 2px 5px rgba(11,31,58,0.04);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    button, input, select, textarea { font-family: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+
+    /* ===== LOGIN (ROYAL NAVY & GOLD) ===== */
+    .login-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse 60% 45% at 25% 25%, rgba(245,158,11,0.16), transparent 65%),
+        linear-gradient(140deg, #07162B 0%, #0F2A4A 52%, #1A3C6E 100%);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 430px;
+      background: #FFFFFF;
+      border: 1.5px solid rgba(212,175,55,0.55);
+      border-top: 4px solid var(--accent);
+      border-radius: 22px;
+      padding: 40px 34px;
+      box-shadow: 0 32px 75px -15px rgba(7,22,43,0.65);
+    }
+
+    .login-logo { text-align: center; margin-bottom: 24px; }
+    .login-icon {
+      width: 58px; height: 58px; border-radius: 16px;
+      background: linear-gradient(135deg, var(--navy-800), var(--navy-700));
+      border: 2px solid var(--accent);
+      color: #FBBF24; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 1.35rem; margin-bottom: 14px;
+    }
+    .login-logo h2 { font-family: var(--display); font-size: 1.45rem; font-weight: 800; color: var(--navy-900); }
+    .login-logo p { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+
+    .login-security-note {
+      display: flex; align-items: center; gap: 8px; justify-content: center;
+      font-family: var(--mono); font-size: 0.68rem; font-weight: 600; color: #15803d;
+      background: rgba(22,163,74,0.09); border: 1px solid rgba(22,163,74,0.24);
+      padding: 7px 12px; border-radius: 99px; margin-bottom: 20px;
+    }
+
+    .field-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text-2); margin-bottom: 7px; }
+    .input, select.input, textarea.input {
+      width: 100%; padding: 12px 14px; background: var(--input); border: 1.5px solid var(--border);
+      border-radius: var(--radius-s); color: var(--text); font-size: 0.9rem; outline: none; transition: 0.2s;
+    }
+    .input:focus { background: #fff; border-color: var(--navy-700); box-shadow: 0 0 0 3px rgba(26,60,110,0.1); }
+    select.input option { background: #fff; color: var(--navy-900); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #FBBF24, #F59E0B, #D97706);
+      color: var(--navy-950); border: none; border-radius: var(--radius-s);
+      padding: 12px 18px; font-weight: 700; font-size: 0.88rem;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 10px 24px -8px rgba(245,158,11,0.5);
+      transition: 0.2s;
+    }
+    .btn-primary:hover { filter: brightness(1.04); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .btn-ghost {
+      background: rgba(255,255,255,0.09); color: #fff; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: var(--radius-s); padding: 8px 14px; font-size: 0.8rem; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; transition: 0.2s;
+    }
+    .btn-ghost:hover { border-color: #FBBF24; color: #FDE68A; background: rgba(245,158,11,0.14); }
+    .btn-ghost.danger:hover { border-color: rgba(248,113,113,0.6); color: #fecaca; background: rgba(220,38,38,0.22); }
+    .card-box .btn-ghost { background: var(--elev); color: var(--navy-800); border-color: var(--border); }
+    .card-box .btn-ghost:hover { border-color: var(--navy-700); color: var(--navy-900); background: #fff; }
+
+    .login-error {
+      background: rgba(220,38,38,0.08); border: 1px solid rgba(220,38,38,0.25); color: #b91c1c;
+      padding: 10px 13px; border-radius: var(--radius-s); font-size: 0.82rem; font-weight: 500; margin-bottom: 14px; display: none;
+    }
+    .login-error.show { display: block; }
+
+    /* ===== DASHBOARD SHELL (ROYAL NAVY TOPBAR + CRISP PEARL WORKSPACE) ===== */
+    .dashboard { display: none; min-height: 100vh; }
+
+    .security-banner {
+      display: none;
+      background: #FEF3C7; border-bottom: 1px solid #F59E0B;
+      color: #92400E; padding: 10px 24px; font-size: 0.82rem; text-align: center; font-weight: 500;
+    }
+    .security-banner.show { display: block; }
+
+    .dash-header {
+      position: sticky; top: 0; z-index: 100;
+      background: linear-gradient(135deg, #07162B 0%, #0F2A4A 60%, #1A3C6E 100%);
+      border-bottom: 2px solid var(--accent); padding: 0 24px;
+      color: #fff;
+    }
+    .dash-header-inner {
+      max-width: 1440px; margin: 0 auto; height: 66px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .dash-brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: 1.08rem; color: #fff; }
+    .dash-brand .tag {
+      font-family: var(--mono); font-size: 0.65rem; background: rgba(245,158,11,0.18);
+      color: #FDE68A; border: 1px solid rgba(251,191,36,0.45); padding: 3px 9px; border-radius: 99px;
+    }
+    .dash-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .dash-tabs {
+      background: #FFFFFF; border-bottom: 1px solid var(--border);
+      padding: 0 24px; overflow-x: auto; box-shadow: 0 2px 8px rgba(11,31,58,0.04);
+    }
+    .dash-tabs-inner { max-width: 1440px; margin: 0 auto; display: flex; gap: 4px; }
+    .tab-btn {
+      padding: 14px 16px; background: none; border: none; border-bottom: 2.5px solid transparent;
+      color: var(--muted); font-size: 0.84rem; font-weight: 600; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 7px; transition: 0.2s;
+    }
+    .tab-btn:hover { color: var(--navy-800); }
+    .tab-btn.active { color: var(--navy-800); border-bottom-color: var(--accent); font-weight: 700; }
+    .tab-btn.active i { color: var(--accent-l); }
+    .tab-btn .cnt {
+      font-family: var(--mono); font-size: 0.68rem; background: var(--bg-2); color: var(--text-2);
+      padding: 2px 7px; border-radius: 99px;
+    }
+    .tab-btn.active .cnt { background: var(--navy-800); color: #FDE68A; }
+
+    .dash-content { max-width: 1440px; margin: 0 auto; padding: 26px 24px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Stats (Balanced 4x2 Luxury Grid) */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 16px; margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-top: 3px solid var(--navy-700);
+      border-radius: var(--radius);
+      padding: 20px; box-shadow: var(--shadow); transition: 0.2s;
+    }
+    .stat-card:hover { border-top-color: var(--accent); transform: translateY(-2px); }
+    .stat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .stat-ico { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+    .ico-a { background: #FEF3C7; color: #B45309; }
+    .ico-g { background: #DCFCE7; color: #15803D; }
+    .ico-b { background: #DBEAFE; color: #1D4ED8; }
+    .ico-p { background: #F3E8FF; color: #7C3AED; }
+    .ico-r { background: #FEE2E2; color: #DC2626; }
+    .stat-val { font-family: var(--display); font-size: 1.85rem; font-weight: 800; color: var(--navy-900); line-height: 1; }
+    .stat-sub { font-size: 0.74rem; color: var(--muted); margin-top: 6px; }
+
+    /* Sections & Tables */
+    .panel-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .card-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; margin-bottom: 20px; box-shadow: var(--shadow);
+    }
+    .card-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--border); background: #FAFBFD;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .card-title { font-family: var(--display); font-size: 1rem; font-weight: 800; color: var(--navy-900); display: flex; align-items: center; gap: 8px; }
+    .card-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-input { width: 220px; padding: 8px 12px; font-size: 0.82rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 640px; }
+    thead th {
+      text-align: left; padding: 12px 15px; font-family: var(--mono); font-size: 0.68rem; font-weight: 700;
+      color: var(--navy-800); text-transform: uppercase; letter-spacing: 0.06em;
+      background: var(--bg-2); border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    tbody td {
+      padding: 13px 15px; font-size: 0.85rem; color: var(--text-2);
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    tbody tr:hover { background: #F8FAFC; }
+    tbody tr:last-child td { border-bottom: none; }
+    .cell-strong { font-weight: 700; color: var(--navy-900); }
+    .cell-clip { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;
+      border-radius: 99px; font-family: var(--mono); font-size: 0.67rem; font-weight: 700; white-space: nowrap;
+    }
+    .b-green { background: #DCFCE7; color: #15803D; }
+    .b-amber { background: #FEF3C7; color: #B45309; }
+    .b-blue { background: #DBEAFE; color: #1E40AF; }
+    .b-red { background: #FEE2E2; color: #B91C1C; }
+    .b-purple { background: #F3E8FF; color: #6D28D9; }
+
+    .act-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .act-btn {
+      padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border);
+      background: #fff; color: var(--text-2); font-size: 0.74rem; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; transition: 0.18s; white-space: nowrap;
+    }
+    .act-btn:hover { border-color: var(--navy-700); color: var(--navy-900); }
+    .act-btn.ok:hover { border-color: #16A34A; color: #15803D; background: #F0FDF4; }
+    .act-btn.warn:hover { border-color: #D97706; color: #B45309; background: #FFFBEB; }
+    .act-btn.del:hover { border-color: #DC2626; color: #B91C1C; background: #FEF2F2; }
+    .act-btn.wa:hover { border-color: #16A34A; color: #15803D; background: #F0FDF4; }
+
+    .status-select {
+      background: #fff; color: var(--navy-900); border: 1.5px solid var(--border);
+      border-radius: 7px; padding: 5px 8px; font-size: 0.76rem; font-weight: 600; outline: none;
+    }
+
+    .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 0.88rem; }
+    .empty i { font-size: 1.6rem; opacity: 0.4; display: block; margin-bottom: 8px; color: var(--navy-700); }
+
+    /* Security checklist grid */
+    .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; padding: 18px 20px; }
+    .sec-item {
+      background: var(--elev); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.83rem; font-weight: 600; color: var(--navy-900);
+    }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(7,22,43,0.72); backdrop-filter: blur(8px);
+      z-index: 2000; display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 530px; background: #fff; border: 1.5px solid var(--border-a);
+      border-top: 4px solid var(--navy-800);
+      border-radius: 18px; padding: 26px; max-height: 90vh; overflow-y: auto;
+      box-shadow: 0 30px 70px rgba(7,22,43,0.45);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .modal-head h3 { font-family: var(--display); font-size: 1.18rem; font-weight: 800; color: var(--navy-900); }
+    .modal-form { display: flex; flex-direction: column; gap: 13px; }
+    .modal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; padding: 12px 20px; border-radius: 10px;
+      font-size: 0.84rem; font-weight: 600; z-index: 9999; opacity: 0; transform: translateY(14px);
+      transition: 0.25s ease; box-shadow: 0 12px 30px rgba(11,31,58,0.28);
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { background: #15803D; color: #fff; }
+    .toast.error { background: #DC2626; color: #fff; }
+    .toast.info { background: var(--navy-800); color: #FDE68A; }
+
+    @media (max-width: 960px) {
+      .panel-grid-2, .modal-row { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .dash-content { padding: 14px; }
+      .search-input { width: 100%; }
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
 
-<div id="loginPage" class="login-container">
-    <div class="login-box">
-        <h2>🔐 MTechify Admin</h2>
-        <p>Enter your admin password to continue</p>
-        <input type="password" id="adminPassword" placeholder="Admin Password" onkeydown="if(event.key==='Enter') login()">
-        <button onclick="login()">Login to Dashboard</button>
+  <!-- ===== LOGIN ===== -->
+  <div id="loginPage" class="login-page">
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="login-icon"><i class="fa-solid fa-shield-halved"></i></div>
+        <h2>Studio Command Center</h2>
+        <p>MTechify Labs · Authorized Admin Access</p>
+      </div>
+      <div class="login-security-note">
+        <i class="fa-solid fa-lock"></i> HMAC Bearer Session · Brute-Force Guard Active
+      </div>
+      <div id="loginError" class="login-error"></div>
+      <form id="loginForm">
+        <label class="field-label" for="adminPassword">Admin Password</label>
+        <input class="input" type="password" id="adminPassword" placeholder="Enter your admin password" autocomplete="current-password" required style="margin-bottom:16px;">
+        <button type="submit" class="btn-primary" id="loginBtn" style="width:100%;">
+          Sign In Securely <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </form>
     </div>
-</div>
+  </div>
 
-<div id="dashboard" class="dashboard">
-    <div class="dashboard-header">
-        <h1>📊 MTechify Labs — Admin Dashboard</h1>
-        <div class="header-btns">
-            <button class="btn-refresh" onclick="loadAll()">🔄 Refresh</button>
-            <button class="btn-logout" onclick="logout()">Logout</button>
+  <!-- ===== DASHBOARD ===== -->
+  <div id="dashboard" class="dashboard">
+    <div id="defaultPwdBanner" class="security-banner">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <strong>Security Action Required:</strong> Server is using the default fallback password. Set a strong <code>ADMIN_PASSWORD</code> environment variable on Render / <code>.env</code> immediately.
+    </div>
+
+    <header class="dash-header">
+      <div class="dash-header-inner">
+        <div class="dash-brand">
+          <i class="fa-solid fa-bolt" style="color:var(--accent)"></i>
+          <span>MTechify Labs</span>
+          <span class="tag">ADMIN v3</span>
         </div>
-    </div>
+        <div class="dash-actions">
+          <button class="btn-ghost" id="btnRefresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+          <a href="/frontend/" class="btn-ghost" target="_blank" rel="noopener"><i class="fa-solid fa-globe"></i> View Site</a>
+          <button class="btn-ghost danger" id="btnLogout"><i class="fa-solid fa-right-from-bracket"></i> Sign Out</button>
+        </div>
+      </div>
+    </header>
 
-    <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('overview',this)">📊 Overview</button>
-        <button class="tab-btn" onclick="switchTab('services',this)">⚙️ Services</button>
-        <button class="tab-btn" onclick="switchTab('pricing',this)">💰 Pricing</button>
-        <button class="tab-btn" onclick="switchTab('contacts',this)">📞 Contacts</button>
-        <button class="tab-btn" onclick="switchTab('reviews',this)">⭐ Reviews</button>
-        <button class="tab-btn" onclick="switchTab('candidates',this)">💼 Candidates</button>
-        <button class="tab-btn" onclick="switchTab('visitors',this)">👥 Visitors</button>
-    </div>
+    <nav class="dash-tabs" role="tablist">
+      <div class="dash-tabs-inner">
+        <button class="tab-btn active" data-tab="overview"><i class="fa-solid fa-chart-pie"></i> Overview</button>
+        <button class="tab-btn" data-tab="services"><i class="fa-solid fa-sliders"></i> Services <span class="cnt" id="cntServices">0</span></button>
+        <button class="tab-btn" data-tab="pricing"><i class="fa-solid fa-tags"></i> Pricing <span class="cnt" id="cntPackages">0</span></button>
+        <button class="tab-btn" data-tab="leads"><i class="fa-solid fa-bullseye"></i> Leads <span class="cnt" id="cntLeads">0</span></button>
+        <button class="tab-btn" data-tab="contacts"><i class="fa-solid fa-envelope"></i> Contacts <span class="cnt" id="cntContacts">0</span></button>
+        <button class="tab-btn" data-tab="reviews"><i class="fa-solid fa-star"></i> Reviews <span class="cnt" id="cntReviews">0</span></button>
+        <button class="tab-btn" data-tab="candidates"><i class="fa-solid fa-briefcase"></i> Careers <span class="cnt" id="cntCandidates">0</span></button>
+        <button class="tab-btn" data-tab="chatbot"><i class="fa-solid fa-robot"></i> Chatbot <span class="cnt" id="cntChats">0</span></button>
+        <button class="tab-btn" data-tab="security"><i class="fa-solid fa-shield-halved"></i> Visitors &amp; Security</button>
+      </div>
+    </nav>
 
-    <div id="tab-overview" class="tab-content active">
+    <main class="dash-content">
+      <!-- OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active">
         <div class="stats-grid" id="statsGrid"></div>
-        <div class="section">
-            <h2>📋 Welcome</h2>
-            <p style="color:#666;margin-top:8px;font-size:0.9rem;">Use the tabs above to manage services, pricing, contacts, reviews, and more.</p>
+        <div class="panel-grid-2">
+          <div class="card-box">
+            <div class="card-head"><span class="card-title"><i class="fa-solid fa-bullseye" style="color:var(--accent)"></i> Latest Leads</span></div>
+            <div class="table-wrap" id="overviewLeads"></div>
+          </div>
+          <div class="card-box">
+            <div class="card-head"><span class="card-title"><i class="fa-solid fa-star" style="color:var(--accent)"></i> Pending Reviews</span></div>
+            <div class="table-wrap" id="overviewReviews"></div>
+          </div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-services" class="tab-content">
-        <div class="section">
-            <div class="section-header">
-                <h2>⚙️ Services Manager</h2>
-                <button class="btn-add" onclick="openModal('modalAddService')">+ Add New Service</button>
+      <!-- SERVICES MANAGER -->
+      <section id="tab-services" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-sliders" style="color:var(--accent)"></i> Services Manager (Live Website Sync)</span>
+            <div class="card-tools">
+              <button class="btn-primary" id="btnOpenAddService"><i class="fa-solid fa-plus"></i> Add Service</button>
             </div>
-            <p style="color:#666;font-size:0.85rem;margin-bottom:16px;">🔒 Permanent services cannot be deleted. Toggle Active/Coming Soon anytime.</p>
-            <div id="servicesTableWrapper"></div>
+          </div>
+          <div class="table-wrap" id="servicesTable"></div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-pricing" class="tab-content">
-        <div class="section">
-            <div class="section-header">
-                <h2>💰 Pricing Manager</h2>
-                <button class="btn-add" onclick="openModal('modalAddPricing')">+ Add Package</button>
+      <!-- PRICING MANAGER -->
+      <section id="tab-pricing" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-tags" style="color:var(--accent)"></i> Pricing Packages Manager</span>
+            <div class="card-tools">
+              <select class="input" id="pricingFilter" style="width:190px;padding:7px 10px;font-size:0.8rem;">
+                <option value="all">All Services</option>
+              </select>
+              <button class="btn-primary" id="btnOpenAddPkg"><i class="fa-solid fa-plus"></i> Add Package</button>
             </div>
-            <div style="margin-bottom:16px;">
-                <label style="font-size:0.85rem;font-weight:600;color:#374151;">Filter: </label>
-                <select id="pricingFilter" onchange="renderPricingTable()" style="margin-left:10px;padding:6px 12px;border:1px solid #ddd;border-radius:6px;font-family:inherit;">
-                    <option value="all">All Services</option>
-                    <option value="graphic_design">Graphic Design</option>
-                    <option value="web_development">Web Development</option>
-                    <option value="erp_software">ERP Software</option>
-                    <option value="social_media">Social Media</option>
-                    <option value="ai_automation">AI Automation</option>
-                    <option value="custom_software">Custom Software</option>
-                </select>
+          </div>
+          <div class="table-wrap" id="pricingTable"></div>
+        </div>
+      </section>
+
+      <!-- LEADS -->
+      <section id="tab-leads" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-bullseye" style="color:var(--accent)"></i> Chatbot &amp; Quote Leads</span>
+            <div class="card-tools">
+              <input class="input search-input" id="searchLeads" placeholder="Search leads...">
+              <button class="btn-ghost" data-export="leads"><i class="fa-solid fa-download"></i> CSV</button>
             </div>
-            <div id="pricingTableWrapper"></div>
+          </div>
+          <div class="table-wrap" id="leadsTable"></div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-contacts" class="tab-content">
-        <div class="section">
-            <h2>📞 Contact Submissions</h2>
-            <div id="contactsTable" style="margin-top:16px;"></div>
+      <!-- CONTACTS -->
+      <section id="tab-contacts" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-envelope" style="color:var(--blue)"></i> Website Contact Inquiries</span>
+            <div class="card-tools">
+              <input class="input search-input" id="searchContacts" placeholder="Search contacts...">
+              <button class="btn-ghost" data-export="contacts"><i class="fa-solid fa-download"></i> CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="contactsTable"></div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-reviews" class="tab-content">
-        <div class="section">
-            <h2>⭐ Client Reviews</h2>
-            <div id="reviewsTable" style="margin-top:16px;"></div>
+      <!-- REVIEWS -->
+      <section id="tab-reviews" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-star" style="color:var(--accent)"></i> Client Review Moderation</span>
+            <div class="card-tools">
+              <button class="btn-ghost" data-export="reviews"><i class="fa-solid fa-download"></i> CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="reviewsTable"></div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-candidates" class="tab-content">
-        <div class="section">
-            <h2>💼 Job Candidates</h2>
-            <div id="candidatesTable" style="margin-top:16px;"></div>
+      <!-- CANDIDATES -->
+      <section id="tab-candidates" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-briefcase" style="color:var(--purple)"></i> Career &amp; Collaborator Applications</span>
+            <div class="card-tools">
+              <input class="input search-input" id="searchCandidates" placeholder="Search applicants...">
+              <button class="btn-ghost" data-export="candidates"><i class="fa-solid fa-download"></i> CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="candidatesTable"></div>
         </div>
-    </div>
+      </section>
 
-    <div id="tab-visitors" class="tab-content">
-        <div class="section">
-            <h2>👥 Recent Visitors</h2>
-            <div id="visitorsTable" style="margin-top:16px;"></div>
+      <!-- CHATBOT INSIGHTS -->
+      <section id="tab-chatbot" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-circle-question" style="color:var(--accent)"></i> Unanswered / Unknown Queries</span>
+          </div>
+          <div class="table-wrap" id="unknownTable"></div>
         </div>
-    </div>
-</div>
-
-<!-- ADD SERVICE MODAL -->
-<div id="modalAddService" class="modal-overlay">
-    <div class="modal">
-        <h3>➕ Add New Service</h3>
-        <label>Service Key (unique, no spaces e.g. video_editing)</label>
-        <input type="text" id="newSvcKey" placeholder="e.g. video_editing">
-        <label>Service Name</label>
-        <input type="text" id="newSvcName" placeholder="e.g. Video Editing">
-        <label>Icon (emoji)</label>
-        <input type="text" id="newSvcIcon" placeholder="🎬" maxlength="5">
-        <label>Description</label>
-        <textarea id="newSvcDesc" placeholder="Brief description..."></textarea>
-        <label>Status</label>
-        <select id="newSvcStatus">
-            <option value="coming_soon">Coming Soon</option>
-            <option value="active">Active</option>
-        </select>
-        <div class="modal-btns">
-            <button class="btn-cancel" onclick="closeModal('modalAddService')">Cancel</button>
-            <button class="btn-save" onclick="addService()">Add Service</button>
+        <div class="card-box">
+          <div class="card-head">
+            <span class="card-title"><i class="fa-solid fa-comments" style="color:var(--blue)"></i> Recent Chat Conversations</span>
+          </div>
+          <div class="table-wrap" id="chatLogsTable"></div>
         </div>
-    </div>
-</div>
+      </section>
 
-<!-- ADD PRICING MODAL -->
-<div id="modalAddPricing" class="modal-overlay">
-    <div class="modal">
-        <h3>➕ Add Pricing Package</h3>
-        <label>Service</label>
-        <select id="newPkgService">
-            <option value="graphic_design">Graphic Design</option>
-            <option value="web_development">Web Development</option>
-            <option value="erp_software">ERP Software</option>
-            <option value="social_media">Social Media</option>
-            <option value="ai_automation">AI Automation</option>
-            <option value="custom_software">Custom Software</option>
-        </select>
-        <label>Package Name</label>
-        <input type="text" id="newPkgName" placeholder="e.g. Starter Package">
-        <label>Price (PKR)</label>
-        <input type="number" id="newPkgPrice" placeholder="e.g. 2000">
-        <label>Description</label>
-        <input type="text" id="newPkgDesc" placeholder="Short description">
-        <label>Features (one per line)</label>
-        <textarea id="newPkgFeatures" placeholder="Logo Design&#10;Business Card&#10;Letterhead"></textarea>
-        <label>Mark as Popular?</label>
-        <select id="newPkgPopular">
-            <option value="0">No</option>
-            <option value="1">Yes - Show Best Value Badge</option>
-        </select>
-        <div class="modal-btns">
-            <button class="btn-cancel" onclick="closeModal('modalAddPricing')">Cancel</button>
-            <button class="btn-save" onclick="addPricing()">Add Package</button>
+      <!-- VISITORS & SECURITY -->
+      <section id="tab-security" class="tab-panel">
+        <div class="card-box">
+          <div class="card-head"><span class="card-title"><i class="fa-solid fa-shield-halved" style="color:var(--green)"></i> Live Security Posture</span></div>
+          <div class="sec-grid" id="securityGrid"></div>
         </div>
-    </div>
-</div>
-
-<!-- EDIT PRICING MODAL -->
-<div id="modalEditPricing" class="modal-overlay">
-    <div class="modal">
-        <h3>✏️ Edit Pricing Package</h3>
-        <input type="hidden" id="editPkgId">
-        <label>Package Name</label>
-        <input type="text" id="editPkgName">
-        <label>Price (PKR)</label>
-        <input type="number" id="editPkgPrice">
-        <label>Description</label>
-        <input type="text" id="editPkgDesc">
-        <label>Features (one per line)</label>
-        <textarea id="editPkgFeatures"></textarea>
-        <label>Mark as Popular?</label>
-        <select id="editPkgPopular">
-            <option value="0">No</option>
-            <option value="1">Yes - Show Best Value Badge</option>
-        </select>
-        <div class="modal-btns">
-            <button class="btn-cancel" onclick="closeModal('modalEditPricing')">Cancel</button>
-            <button class="btn-save" onclick="savePricing()">Save Changes</button>
+        <div class="panel-grid-2">
+          <div class="card-box">
+            <div class="card-head"><span class="card-title"><i class="fa-solid fa-list-check" style="color:var(--accent)"></i> Admin Security Audit Log</span></div>
+            <div class="table-wrap" id="auditTable"></div>
+          </div>
+          <div class="card-box">
+            <div class="card-head"><span class="card-title"><i class="fa-solid fa-users" style="color:var(--green)"></i> Recent Site Visitors</span></div>
+            <div class="table-wrap" id="visitorsTable"></div>
+          </div>
         </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== MODAL: ADD SERVICE ===== -->
+  <div class="modal-bg" id="modalAddService">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Add New Service</h3>
+        <button class="act-btn" data-close-modal="modalAddService"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form class="modal-form" id="formAddService">
+        <div class="modal-row">
+          <div>
+            <label class="field-label">Service Key (snake_case) *</label>
+            <input class="input" id="svcKey" placeholder="e.g. seo_services" required>
+          </div>
+          <div>
+            <label class="field-label">Display Name *</label>
+            <input class="input" id="svcName" placeholder="e.g. SEO &amp; Growth" required>
+          </div>
+        </div>
+        <div class="modal-row">
+          <div>
+            <label class="field-label">FontAwesome Icon Class</label>
+            <input class="input" id="svcIcon" value="fa-solid fa-sparkles">
+          </div>
+          <div>
+            <label class="field-label">Initial Status</label>
+            <select class="input" id="svcStatus">
+              <option value="active">Active Now</option>
+              <option value="coming_soon">Coming Soon</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Description *</label>
+          <textarea class="input" id="svcDesc" rows="3" required placeholder="Short value proposition..."></textarea>
+        </div>
+        <button type="submit" class="btn-primary">Create Service</button>
+      </form>
     </div>
-</div>
+  </div>
 
-<div id="adminToast"></div>
+  <!-- ===== MODAL: ADD / EDIT PRICING PACKAGE ===== -->
+  <div class="modal-bg" id="modalPkg">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="pkgModalTitle">Add Pricing Package</h3>
+        <button class="act-btn" data-close-modal="modalPkg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form class="modal-form" id="formPkg">
+        <input type="hidden" id="pkgId">
+        <div class="modal-row">
+          <div>
+            <label class="field-label">Service *</label>
+            <select class="input" id="pkgService" required></select>
+          </div>
+          <div>
+            <label class="field-label">Package Name *</label>
+            <input class="input" id="pkgName" placeholder="e.g. Starter Reels Pack" required>
+          </div>
+        </div>
+        <div class="modal-row">
+          <div>
+            <label class="field-label">Price (Number) *</label>
+            <input class="input" type="number" min="0" id="pkgPrice" placeholder="5000" required>
+          </div>
+          <div>
+            <label class="field-label">Currency / Unit</label>
+            <input class="input" id="pkgCurrency" value="PKR" placeholder="PKR or PKR/mo">
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Short Description</label>
+          <input class="input" id="pkgDesc" placeholder="Best for startups &amp; small shops">
+        </div>
+        <div>
+          <label class="field-label">Features (One per line)</label>
+          <textarea class="input" id="pkgFeatures" rows="5" placeholder="Feature 1&#10;Feature 2&#10;Feature 3"></textarea>
+        </div>
+        <div class="modal-row">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;">
+            <input type="checkbox" id="pkgPopular"> Mark as "Best Value"
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;">
+            <input type="checkbox" id="pkgActive" checked> Visible on Site
+          </label>
+        </div>
+        <button type="submit" class="btn-primary">Save Package</button>
+      </form>
+    </div>
+  </div>
 
-<script>
-const API_URL = 'https://mtechify-labs.onrender.com';
-const PWD = 'mtechify2026';
-let allServices = [];
-let allPricing = [];
-let adminData = {};
+  <script>
+    (() => {
+      'use strict';
 
-function toast(msg, type='success') {
-    const el = document.getElementById('adminToast');
-    el.textContent = msg;
-    el.style.background = type==='success' ? '#16A34A' : type==='error' ? '#dc2626' : '#1A3C6E';
-    el.style.display = 'block';
-    setTimeout(() => el.style.display='none', 3000);
-}
+      const API = window.location.origin;
+      const TOKEN_KEY = 'mt_admin_bearer_token';
+      let state = null;
 
-function login() {
-    const pwd = document.getElementById('adminPassword').value;
-    if (pwd === PWD) {
-        localStorage.setItem('admin_auth','yes');
-        document.getElementById('loginPage').style.display='none';
-        document.getElementById('dashboard').style.display='block';
-        loadAll();
-    } else { toast('Wrong password!','error'); }
-}
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => [...document.querySelectorAll(s)];
 
-function logout() { localStorage.removeItem('admin_auth'); location.reload(); }
+      function esc(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
 
-function switchTab(name, btn) {
-    document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    document.getElementById('tab-'+name).classList.add('active');
-    btn.classList.add('active');
-}
+      function safeHref(url) {
+        if (!url) return '';
+        try {
+          const u = new URL(url);
+          return ['http:', 'https:'].includes(u.protocol) ? u.href : '';
+        } catch { return ''; }
+      }
 
-function openModal(id) { document.getElementById(id).classList.add('open'); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+      function digitsOnly(phone) { return String(phone || '').replace(/[^0-9]/g, ''); }
 
-async function loadAll() {
-    await Promise.all([loadAdminData(), loadServicesData(), loadPricingData()]);
-}
+      function fmtDate(iso) {
+        if (!iso) return '—';
+        try {
+          return new Date(iso).toLocaleString('en-PK', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        } catch { return String(iso).slice(0, 16); }
+      }
 
-async function loadAdminData() {
-    try {
-        const res = await fetch(`${API_URL}/api/admin/data?password=${PWD}`);
-        adminData = await res.json();
-        renderStats(); renderContacts(); renderReviews(); renderCandidates(); renderVisitors();
-    } catch(e) { toast('Error loading data','error'); }
-}
+      function toast(msg, type = 'success') {
+        document.querySelector('.toast')?.remove();
+        const el = document.createElement('div');
+        el.className = `toast ${type}`;
+        el.textContent = msg;
+        document.body.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); }, 2800);
+      }
 
-function renderStats() {
-    const s = adminData.stats || {};
-    document.getElementById('statsGrid').innerHTML = `
-        <div class="stat-card"><h3>📞 Total Contacts</h3><div class="number">${s.total_contacts||0}</div></div>
-        <div class="stat-card"><h3>⭐ Total Reviews</h3><div class="number">${s.total_reviews||0}</div></div>
-        <div class="stat-card"><h3>⏳ Pending Reviews</h3><div class="number">${s.pending_reviews||0}</div></div>
-        <div class="stat-card"><h3>✅ Approved Reviews</h3><div class="number">${s.approved_reviews||0}</div></div>
-        <div class="stat-card"><h3>💼 Candidates</h3><div class="number">${s.total_candidates||0}</div></div>
-        <div class="stat-card"><h3>👥 Visitors</h3><div class="number">${s.total_visitors||0}</div></div>`;
-}
+      function getToken() { return sessionStorage.getItem(TOKEN_KEY) || ''; }
 
-async function loadServicesData() {
-    try {
-        const res = await fetch(`${API_URL}/api/services`);
-        const data = await res.json();
-        allServices = data.services || [];
-        renderServicesTable();
-    } catch(e) { toast('Error loading services','error'); }
-}
+      async function apiFetch(path, options = {}) {
+        const headers = { ...(options.headers || {}) };
+        const token = getToken();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
+          headers['Content-Type'] = 'application/json';
+        }
+        const res = await fetch(`${API}${path}`, { ...options, headers });
+        if (res.status === 401 && path !== '/api/admin/login') {
+          logoutLocal();
+          toast('Session expired. Please sign in again.', 'error');
+          throw new Error('Unauthorized');
+        }
+        return res;
+      }
 
-function renderServicesTable() {
-    const wrap = document.getElementById('servicesTableWrapper');
-    if (!allServices.length) { wrap.innerHTML='<p>No services found.</p>'; return; }
-    wrap.innerHTML = `<table>
-        <thead><tr><th>Icon</th><th>Service</th><th>Description</th><th>Status</th><th>Type</th><th>Actions</th></tr></thead>
-        <tbody>${allServices.map(s=>`<tr>
-            <td style="font-size:1.5rem">${s.icon}</td>
-            <td><strong>${s.service_name}</strong><br><small style="color:#999">${s.service_key}</small></td>
-            <td style="max-width:200px;font-size:0.82rem;color:#555">${(s.description||'').substring(0,70)}...</td>
-            <td><span class="badge ${s.is_active==='active'?'badge-active':'badge-soon'}">${s.is_active==='active'?'✓ Active':'🚀 Coming Soon'}</span></td>
-            <td><span class="badge ${s.is_permanent?'badge-permanent':'badge-soon'}">${s.is_permanent?'🔒 Permanent':'Custom'}</span></td>
-            <td style="display:flex;gap:6px;flex-wrap:wrap">
-                <button class="btn-sm ${s.is_active==='active'?'btn-toggle-active':'btn-toggle-soon'}" onclick="toggleService('${s.service_key}')">
-                    ${s.is_active==='active'?'Set Coming Soon':'Activate'}
+      function showLogin() {
+        $('#loginPage').style.display = 'flex';
+        $('#dashboard').style.display = 'none';
+      }
+
+      function showDash() {
+        $('#loginPage').style.display = 'none';
+        $('#dashboard').style.display = 'block';
+      }
+
+      function logoutLocal() {
+        sessionStorage.removeItem(TOKEN_KEY);
+        state = null;
+        showLogin();
+      }
+
+      // ===== LOGIN =====
+      $('#loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwd = $('#adminPassword').value;
+        const errEl = $('#loginError');
+        const btn = $('#loginBtn');
+        errEl.classList.remove('show');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+
+        try {
+          const res = await fetch(`${API}/api/admin/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pwd }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            errEl.textContent = data.detail || 'Authentication failed.';
+            errEl.classList.add('show');
+            return;
+          }
+          sessionStorage.setItem(TOKEN_KEY, data.token);
+          $('#adminPassword').value = '';
+          showDash();
+          await loadDashboard(false);
+          toast('Welcome back, Mubashir!', 'success');
+        } catch {
+          errEl.textContent = 'Cannot reach server. Check your connection.';
+          errEl.classList.add('show');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = 'Sign In Securely <i class="fa-solid fa-arrow-right"></i>';
+        }
+      });
+
+      $('#btnLogout').addEventListener('click', async () => {
+        try { await apiFetch('/api/admin/logout', { method: 'POST' }); } catch {}
+        logoutLocal();
+        toast('Signed out securely.', 'info');
+      });
+
+      $('#btnRefresh').addEventListener('click', () => loadDashboard(true));
+
+      // Tabs
+      $$('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $$('.tab-btn').forEach((b) => b.classList.remove('active'));
+          $$('.tab-panel').forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          $(`#tab-${btn.dataset.tab}`)?.classList.add('active');
+        });
+      });
+
+      // Load master data
+      async function loadDashboard(notify = false) {
+        try {
+          const res = await apiFetch('/api/admin/data');
+          if (!res.ok) throw new Error('Load error');
+          state = await res.json();
+          renderAll();
+          if (notify) toast('Dashboard refreshed', 'success');
+        } catch (err) {
+          if (err.message !== 'Unauthorized') toast('Failed to load dashboard data', 'error');
+        }
+      }
+
+      function renderAll() {
+        if (!state) return;
+        const s = state.stats || {};
+        const sec = state.security_status || {};
+
+        $('#defaultPwdBanner').classList.toggle('show', Boolean(sec.using_default_password));
+
+        $('#cntServices').textContent = `${s.active_services || 0}/${s.total_services || 0}`;
+        $('#cntPackages').textContent = s.total_packages || 0;
+        $('#cntLeads').textContent = s.new_leads || 0;
+        $('#cntContacts').textContent = s.total_contacts || 0;
+        $('#cntReviews').textContent = s.pending_reviews || 0;
+        $('#cntCandidates').textContent = s.total_candidates || 0;
+        $('#cntChats').textContent = s.total_chats || 0;
+
+        // Overview KPI Cards
+        $('#statsGrid').innerHTML = [
+          { label: 'Active Services', val: `${s.active_services || 0}/${s.total_services || 0}`, sub: `${s.total_packages || 0} packages`, ico: 'fa-sliders', cls: 'ico-a' },
+          { label: 'Chat / Quote Leads', val: s.total_leads || 0, sub: `${s.new_leads || 0} new`, ico: 'fa-bullseye', cls: 'ico-g' },
+          { label: 'Contact Inquiries', val: s.total_contacts || 0, sub: 'Website form', ico: 'fa-envelope', cls: 'ico-b' },
+          { label: 'Pending Reviews', val: s.pending_reviews || 0, sub: `${s.approved_reviews || 0} approved`, ico: 'fa-star', cls: 'ico-a' },
+          { label: 'Careers Applied', val: s.total_candidates || 0, sub: 'Talent pipeline', ico: 'fa-briefcase', cls: 'ico-p' },
+          { label: 'Site Visitors', val: s.total_visitors || 0, sub: `${s.today_visitors || 0} today · ${s.unique_visitors || 0} unique`, ico: 'fa-users', cls: 'ico-g' },
+          { label: 'Bot Conversations', val: s.total_chats || 0, sub: `${s.unknown_queries_count || 0} unanswered`, ico: 'fa-robot', cls: 'ico-b' },
+          { label: 'Failed Logins', val: sec.recent_failed_logins || 0, sub: `${sec.active_lockouts || 0} active lockouts`, ico: 'fa-shield-halved', cls: sec.recent_failed_logins ? 'ico-r' : 'ico-g' },
+        ].map((k) => `
+          <div class="stat-card">
+            <div class="stat-top"><span class="stat-label">${esc(k.label)}</span><div class="stat-ico ${k.cls}"><i class="fa-solid ${k.ico}"></i></div></div>
+            <div class="stat-val">${esc(k.val)}</div>
+            <div class="stat-sub">${esc(k.sub)}</div>
+          </div>
+        `).join('');
+
+        renderServices();
+        populateServiceSelectors();
+        renderPricing();
+        renderLeads(state.leads || [], 'leadsTable', false);
+        renderLeads((state.leads || []).slice(0, 6), 'overviewLeads', true);
+        renderContacts(state.contacts || []);
+        renderReviews(state.reviews || [], 'reviewsTable');
+        renderReviews((state.reviews || []).filter((r) => r.status === 'pending'), 'overviewReviews');
+        renderCandidates(state.candidates || []);
+        renderChatbot();
+        renderSecurityAndVisitors();
+      }
+
+      // ===== SERVICES =====
+      function renderServices() {
+        const list = state.services || [];
+        if (!list.length) { $('#servicesTable').innerHTML = '<div class="empty"><i class="fa-solid fa-sliders"></i>No services configured.</div>'; return; }
+        $('#servicesTable').innerHTML = `<table>
+          <thead><tr><th>Order</th><th>Service</th><th>Key</th><th>Description</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${list.map((svc) => {
+            const live = svc.is_active === 'active';
+            return `<tr>
+              <td>${svc.display_order}</td>
+              <td class="cell-strong">${esc(svc.service_name)}</td>
+              <td style="font-family:var(--mono);font-size:0.75rem;">${esc(svc.service_key)}</td>
+              <td class="cell-clip" title="${esc(svc.description)}">${esc(svc.description)}</td>
+              <td><span class="badge ${live ? 'b-green' : 'b-amber'}">${live ? 'ACTIVE' : 'COMING SOON'}</span></td>
+              <td class="act-row">
+                <button class="act-btn ${live ? 'warn' : 'ok'}" data-toggle-service="${esc(svc.service_key)}">
+                  <i class="fa-solid ${live ? 'fa-pause' : 'fa-play'}"></i> ${live ? 'Set Coming Soon' : 'Activate Live'}
                 </button>
-                ${!s.is_permanent?`<button class="btn-sm btn-delete" onclick="deleteService('${s.service_key}','${s.service_name}')">Delete</button>`:''}
+                ${svc.is_permanent ? '<span class="badge b-blue">Core</span>' : `<button class="act-btn del" data-delete-service="${esc(svc.service_key)}"><i class="fa-solid fa-trash"></i></button>`}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+      }
+
+      function populateServiceSelectors() {
+        const svcs = state.services || [];
+        const filter = $('#pricingFilter');
+        const prev = filter.value || 'all';
+        filter.innerHTML = '<option value="all">All Services</option>' +
+          svcs.map((s) => `<option value="${esc(s.service_key)}">${esc(s.service_name)}</option>`).join('');
+        filter.value = svcs.some((s) => s.service_key === prev) ? prev : 'all';
+
+        const pkgSel = $('#pkgService');
+        pkgSel.innerHTML = svcs.map((s) => `<option value="${esc(s.service_key)}">${esc(s.service_name)}</option>`).join('');
+      }
+
+      // ===== PRICING =====
+      function renderPricing() {
+        const filter = $('#pricingFilter').value || 'all';
+        const list = (state.packages || []).filter((p) => filter === 'all' || p.service_key === filter);
+        if (!list.length) { $('#pricingTable').innerHTML = '<div class="empty"><i class="fa-solid fa-tags"></i>No pricing packages match this filter.</div>'; return; }
+        $('#pricingTable').innerHTML = `<table>
+          <thead><tr><th>Service</th><th>Package</th><th>Price</th><th>Description</th><th>Flags</th><th>Actions</th></tr></thead>
+          <tbody>${list.map((p) => `<tr>
+            <td><span class="badge b-blue">${esc(p.service_key.replace(/_/g, ' '))}</span></td>
+            <td class="cell-strong">${esc(p.package_name)}</td>
+            <td style="font-family:var(--mono);color:var(--accent-l);font-weight:600;">${esc(p.currency)} ${Number(p.price).toLocaleString()}</td>
+            <td class="cell-clip" title="${esc(p.description)}">${esc(p.description)}</td>
+            <td>
+              ${p.is_popular ? '<span class="badge b-amber">Popular</span>' : ''}
+              <span class="badge ${p.is_active ? 'b-green' : 'b-red'}">${p.is_active ? 'Visible' : 'Hidden'}</span>
             </td>
-        </tr>`).join('')}</tbody></table>`;
-}
-
-async function toggleService(key) {
-    try {
-        const res = await fetch(`${API_URL}/api/admin/service/toggle`,{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({password:PWD, service_key:key})
-        });
-        const data = await res.json();
-        toast(`✅ ${data.service}: now ${data.new_status}`);
-        await loadServicesData();
-    } catch(e) { toast('Error toggling service','error'); }
-}
-
-async function addService() {
-    const key = document.getElementById('newSvcKey').value.trim().replace(/\s+/g,'_').toLowerCase();
-    const name = document.getElementById('newSvcName').value.trim();
-    const icon = document.getElementById('newSvcIcon').value.trim() || '🔧';
-    const desc = document.getElementById('newSvcDesc').value.trim();
-    const status = document.getElementById('newSvcStatus').value;
-    if (!key||!name) { toast('Key and name required!','error'); return; }
-    try {
-        const res = await fetch(`${API_URL}/api/admin/service/add`,{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({password:PWD, service_key:key, service_name:name, icon, description:desc, is_active:status})
-        });
-        const data = await res.json();
-        if (data.success) {
-            toast('✅ Service added!');
-            closeModal('modalAddService');
-            ['newSvcKey','newSvcName','newSvcIcon','newSvcDesc'].forEach(id=>document.getElementById(id).value='');
-            await loadServicesData();
-        } else { toast(data.detail||'Error','error'); }
-    } catch(e) { toast('Error adding service','error'); }
-}
-
-async function deleteService(key, name) {
-    if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
-    try {
-        const res = await fetch(`${API_URL}/api/admin/service/${key}?password=${PWD}`,{method:'DELETE'});
-        const data = await res.json();
-        if (data.success) { toast('✅ Service deleted'); await loadServicesData(); }
-        else { toast(data.detail||'Cannot delete','error'); }
-    } catch(e) { toast('Error deleting','error'); }
-}
-
-async function loadPricingData() {
-    try {
-        const res = await fetch(`${API_URL}/api/pricing`);
-        const data = await res.json();
-        allPricing = data.packages || [];
-        renderPricingTable();
-    } catch(e) { toast('Error loading pricing','error'); }
-}
-
-function renderPricingTable() {
-    const filter = document.getElementById('pricingFilter')?.value || 'all';
-    const filtered = filter==='all' ? allPricing : allPricing.filter(p=>p.service_key===filter);
-    const wrap = document.getElementById('pricingTableWrapper');
-    if (!filtered.length) { wrap.innerHTML='<p style="color:#666;padding:20px 0">No packages found.</p>'; return; }
-    wrap.innerHTML = `<table>
-        <thead><tr><th>Service</th><th>Package</th><th>Price</th><th>Description</th><th>Popular</th><th>Actions</th></tr></thead>
-        <tbody>${filtered.map(p=>`<tr>
-            <td><span class="badge badge-soon" style="font-size:0.72rem">${p.service_key.replace(/_/g,' ')}</span></td>
-            <td><strong>${p.package_name}</strong></td>
-            <td><strong style="color:#1A3C6E">PKR ${(p.price||0).toLocaleString()}</strong></td>
-            <td style="font-size:0.82rem;color:#555">${p.description||''}</td>
-            <td>${p.is_popular?'🔥 Yes':'—'}</td>
-            <td style="display:flex;gap:6px">
-                <button class="btn-sm btn-edit" onclick='openEditPricing(${p.id},"${p.package_name}",${p.price},"${(p.description||'').replace(/"/g,"'")}",${JSON.stringify(p.features||"[]")},${p.is_popular})'>Edit</button>
-                <button class="btn-sm btn-delete" onclick="deletePricing(${p.id},'${p.package_name}')">Delete</button>
+            <td class="act-row">
+              <button class="act-btn warn" data-edit-pkg="${p.id}"><i class="fa-solid fa-pen"></i> Edit</button>
+              <button class="act-btn del" data-delete-pkg="${p.id}"><i class="fa-solid fa-trash"></i></button>
             </td>
-        </tr>`).join('')}</tbody></table>`;
-}
+          </tr>`).join('')}</tbody>
+        </table>`;
+      }
 
-function openEditPricing(id, name, price, desc, featuresJson, popular) {
-    document.getElementById('editPkgId').value = id;
-    document.getElementById('editPkgName').value = name;
-    document.getElementById('editPkgPrice').value = price;
-    document.getElementById('editPkgDesc').value = desc;
-    document.getElementById('editPkgPopular').value = popular;
-    try {
-        const feats = typeof featuresJson==='string' ? JSON.parse(featuresJson) : featuresJson;
-        document.getElementById('editPkgFeatures').value = Array.isArray(feats) ? feats.join('\n') : '';
-    } catch(e) { document.getElementById('editPkgFeatures').value=''; }
-    openModal('modalEditPricing');
-}
+      $('#pricingFilter').addEventListener('change', renderPricing);
 
-async function savePricing() {
-    const id = document.getElementById('editPkgId').value;
-    const name = document.getElementById('editPkgName').value.trim();
-    const price = parseInt(document.getElementById('editPkgPrice').value)||0;
-    const desc = document.getElementById('editPkgDesc').value.trim();
-    const featuresRaw = document.getElementById('editPkgFeatures').value.trim();
-    const features = JSON.stringify(featuresRaw.split('\n').map(f=>f.trim()).filter(Boolean));
-    const popular = parseInt(document.getElementById('editPkgPopular').value);
-    try {
-        const res = await fetch(`${API_URL}/api/admin/pricing/${id}`,{
-            method:'PUT', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({password:PWD, package_name:name, price, description:desc, features, is_popular:popular})
+      // ===== LEADS =====
+      function renderLeads(list, containerId, compact) {
+        const el = document.getElementById(containerId);
+        if (!list.length) { el.innerHTML = '<div class="empty"><i class="fa-solid fa-bullseye"></i>No leads yet.</div>'; return; }
+        el.innerHTML = `<table>
+          <thead><tr><th>Name</th><th>WhatsApp</th><th>Topic</th>${compact ? '' : '<th>Details</th>'}<th>Status</th><th>Date</th><th>Action</th></tr></thead>
+          <tbody>${list.map((l) => `<tr>
+            <td class="cell-strong">${esc(l.name)}</td>
+            <td>${esc(l.whatsapp)}</td>
+            <td><span class="badge b-amber">${esc(l.inquiry_type)}</span></td>
+            ${compact ? '' : `<td class="cell-clip" title="${esc(l.details)}">${esc(l.details)}</td>`}
+            <td>
+              <select class="status-select" data-lead-status="${l.id}">
+                ${['new', 'contacted', 'converted', 'closed'].map((st) => `<option value="${st}" ${l.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </td>
+            <td>${fmtDate(l.created_at)}</td>
+            <td class="act-row">
+              <a class="act-btn wa" href="https://wa.me/${digitsOnly(l.whatsapp)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>
+              ${compact ? '' : `<button class="act-btn del" data-delete-lead="${l.id}"><i class="fa-solid fa-trash"></i></button>`}
+            </td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      }
+
+      // ===== CONTACTS =====
+      function renderContacts(list) {
+        if (!list.length) { $('#contactsTable').innerHTML = '<div class="empty"><i class="fa-solid fa-inbox"></i>No contact submissions yet.</div>'; return; }
+        $('#contactsTable').innerHTML = `<table>
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Service</th><th>Message</th><th>Date</th><th>Action</th></tr></thead>
+          <tbody>${list.map((c) => `<tr>
+            <td class="cell-strong">${esc(c.name)}</td>
+            <td>${esc(c.email)}</td>
+            <td>${esc(c.phone)}</td>
+            <td><span class="badge b-blue">${esc(c.service)}</span></td>
+            <td class="cell-clip" title="${esc(c.message)}">${esc(c.message)}</td>
+            <td>${fmtDate(c.created_at)}</td>
+            <td class="act-row">
+              <a class="act-btn wa" href="https://wa.me/${digitsOnly(c.phone)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>
+              <button class="act-btn del" data-delete-contact="${c.id}"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      }
+
+      // ===== REVIEWS =====
+      function renderReviews(list, containerId) {
+        const el = document.getElementById(containerId);
+        if (!list.length) { el.innerHTML = '<div class="empty"><i class="fa-solid fa-star"></i>No reviews here.</div>'; return; }
+        el.innerHTML = `<table>
+          <thead><tr><th>Client</th><th>Rating</th><th>Review</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
+          <tbody>${list.map((r) => {
+            const stars = Math.max(1, Math.min(5, Number(r.rating) || 5));
+            const bCls = r.status === 'approved' ? 'b-green' : r.status === 'rejected' ? 'b-red' : 'b-amber';
+            return `<tr>
+              <td class="cell-strong">${esc(r.client_name)}</td>
+              <td style="color:var(--accent)">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</td>
+              <td class="cell-clip" title="${esc(r.review_text)}">${esc(r.review_text)}</td>
+              <td><span class="badge ${bCls}">${esc(r.status)}</span></td>
+              <td>${fmtDate(r.created_at)}</td>
+              <td class="act-row">
+                ${r.status !== 'approved' ? `<button class="act-btn ok" data-review-status="${r.id}:approved"><i class="fa-solid fa-check"></i> Approve</button>` : ''}
+                ${r.status !== 'rejected' ? `<button class="act-btn warn" data-review-status="${r.id}:rejected"><i class="fa-solid fa-xmark"></i> Reject</button>` : ''}
+                <button class="act-btn del" data-delete-review="${r.id}"><i class="fa-solid fa-trash"></i></button>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+      }
+
+      // ===== CANDIDATES =====
+      function renderCandidates(list) {
+        if (!list.length) { $('#candidatesTable').innerHTML = '<div class="empty"><i class="fa-solid fa-briefcase"></i>No applications yet.</div>'; return; }
+        $('#candidatesTable').innerHTML = `<table>
+          <thead><tr><th>Applicant</th><th>Role</th><th>Exp</th><th>WhatsApp</th><th>Portfolio</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${list.map((c) => {
+            const link = safeHref(c.portfolio_link);
+            return `<tr>
+              <td class="cell-strong">${esc(c.name)}</td>
+              <td><span class="badge b-purple">${esc(c.expertise)}</span></td>
+              <td>${esc(c.experience)}</td>
+              <td>${esc(c.whatsapp)}</td>
+              <td>${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--accent-l);text-decoration:underline;">View Link</a>` : '—'}</td>
+              <td>
+                <select class="status-select" data-cand-status="${c.id}">
+                  ${['new', 'shortlisted', 'hired', 'rejected'].map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+              </td>
+              <td class="act-row">
+                <a class="act-btn wa" href="https://wa.me/${digitsOnly(c.whatsapp)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>
+                <button class="act-btn del" data-delete-cand="${c.id}"><i class="fa-solid fa-trash"></i></button>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+      }
+
+      // ===== CHATBOT INSIGHTS =====
+      function renderChatbot() {
+        const unknowns = state.unknown_queries || [];
+        $('#unknownTable').innerHTML = unknowns.length
+          ? `<table><thead><tr><th>Visitor Message</th><th>User ID</th><th>Date</th><th>Action</th></tr></thead>
+             <tbody>${unknowns.map((u) => `<tr>
+               <td class="cell-strong">${esc(u.message)}</td>
+               <td style="font-family:var(--mono);font-size:0.75rem;">${esc(u.user_id)}</td>
+               <td>${fmtDate(u.created_at)}</td>
+               <td><button class="act-btn del" data-dismiss-unknown="${u.id}"><i class="fa-solid fa-check"></i> Dismiss</button></td>
+             </tr>`).join('')}</tbody></table>`
+          : '<div class="empty"><i class="fa-solid fa-circle-check"></i>Zero unanswered queries — MT Assistant is handling everything cleanly!</div>';
+
+        const logs = state.chat_logs || [];
+        $('#chatLogsTable').innerHTML = logs.length
+          ? `<table><thead><tr><th>Visitor Asked</th><th>Bot Replied</th><th>Time</th></tr></thead>
+             <tbody>${logs.map((l) => `<tr>
+               <td class="cell-strong">${esc(l.user_message)}</td>
+               <td class="cell-clip" title="${esc(l.bot_response)}">${esc(l.bot_response)}</td>
+               <td>${fmtDate(l.timestamp)}</td>
+             </tr>`).join('')}</tbody></table>`
+          : '<div class="empty"><i class="fa-solid fa-comments"></i>No chat logs yet.</div>';
+      }
+
+      // ===== SECURITY & VISITORS =====
+      function renderSecurityAndVisitors() {
+        const sec = state.security_status || {};
+        $('#securityGrid').innerHTML = [
+          { k: 'Auth Method', v: 'HMAC-SHA256 Bearer', ok: true },
+          { k: 'Password Policy', v: sec.using_default_password ? 'DEFAULT (CHANGE!)' : 'Custom Env Set', ok: !sec.using_default_password },
+          { k: 'Brute-Force Lockout', v: `Active (${sec.active_lockouts || 0} locked)`, ok: true },
+          { k: 'Public Swagger Docs', v: sec.debug_docs_exposed ? 'Exposed (DEBUG)' : 'Hidden (Hardened)', ok: !sec.debug_docs_exposed },
+          { k: 'Strict CORS Allowlist', v: `${sec.cors_origins_count || 0} trusted origins`, ok: true },
+        ].map((item) => `
+          <div class="sec-item">
+            <span>${esc(item.k)}</span>
+            <span class="badge ${item.ok ? 'b-green' : 'b-red'}">${esc(item.v)}</span>
+          </div>
+        `).join('');
+
+        const audits = state.audit_logs || [];
+        $('#auditTable').innerHTML = audits.length
+          ? `<table><thead><tr><th>Action</th><th>Target</th><th>IP</th><th>Status</th><th>Time</th></tr></thead>
+             <tbody>${audits.map((a) => `<tr>
+               <td class="cell-strong">${esc(a.action)}</td>
+               <td class="cell-clip">${esc(a.target)}</td>
+               <td style="font-family:var(--mono);font-size:0.74rem;">${esc(a.ip)}</td>
+               <td><span class="badge ${a.status === 'success' ? 'b-green' : 'b-red'}">${esc(a.status)}</span></td>
+               <td>${fmtDate(a.created_at)}</td>
+             </tr>`).join('')}</tbody></table>`
+          : '<div class="empty">No audit events recorded yet.</div>';
+
+        const visitors = state.visitors || [];
+        $('#visitorsTable').innerHTML = visitors.length
+          ? `<table><thead><tr><th>IP</th><th>Device / Browser</th><th>Page</th><th>Time</th></tr></thead>
+             <tbody>${visitors.slice(0, 40).map((v) => `<tr>
+               <td style="font-family:var(--mono);font-size:0.74rem;">${esc(v.ip)}</td>
+               <td><span class="badge b-blue">${esc(v.device)}</span> ${esc(v.browser)}</td>
+               <td>${esc(v.page)}</td>
+               <td>${fmtDate(v.time)}</td>
+             </tr>`).join('')}</tbody></table>`
+          : '<div class="empty">No visitors tracked yet.</div>';
+      }
+
+      // ===== SEARCH FILTERS =====
+      function bindSearch(inputId, tableId) {
+        document.getElementById(inputId)?.addEventListener('input', (e) => {
+          const q = e.target.value.toLowerCase();
+          document.querySelectorAll(`#${tableId} tbody tr`).forEach((tr) => {
+            tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+          });
+        });
+      }
+      bindSearch('searchLeads', 'leadsTable');
+      bindSearch('searchContacts', 'contactsTable');
+      bindSearch('searchCandidates', 'candidatesTable');
+
+      // ===== MODALS =====
+      function openModal(id) { document.getElementById(id)?.classList.add('open'); }
+      function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
+
+      $('#btnOpenAddService').addEventListener('click', () => {
+        $('#formAddService').reset();
+        openModal('modalAddService');
+      });
+
+      $('#btnOpenAddPkg').addEventListener('click', () => {
+        $('#formPkg').reset();
+        $('#pkgId').value = '';
+        $('#pkgCurrency').value = 'PKR';
+        $('#pkgActive').checked = true;
+        $('#pkgModalTitle').textContent = 'Add Pricing Package';
+        openModal('modalPkg');
+      });
+
+      $('#formAddService').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res = await apiFetch('/api/admin/service/add', {
+          method: 'POST',
+          body: JSON.stringify({
+            service_key: $('#svcKey').value.trim(),
+            service_name: $('#svcName').value.trim(),
+            icon: $('#svcIcon').value.trim(),
+            is_active: $('#svcStatus').value,
+            description: $('#svcDesc').value.trim(),
+          }),
         });
         const data = await res.json();
-        if (data.success) { toast('✅ Package updated!'); closeModal('modalEditPricing'); await loadPricingData(); }
-        else { toast(data.detail||'Error','error'); }
-    } catch(e) { toast('Error updating','error'); }
-}
+        if (res.ok) { closeModal('modalAddService'); toast('Service added!'); loadDashboard(); }
+        else toast(data.detail || 'Could not add service', 'error');
+      });
 
-async function addPricing() {
-    const svc = document.getElementById('newPkgService').value;
-    const name = document.getElementById('newPkgName').value.trim();
-    const price = parseInt(document.getElementById('newPkgPrice').value)||0;
-    const desc = document.getElementById('newPkgDesc').value.trim();
-    const featuresRaw = document.getElementById('newPkgFeatures').value.trim();
-    const features = JSON.stringify(featuresRaw.split('\n').map(f=>f.trim()).filter(Boolean));
-    const popular = parseInt(document.getElementById('newPkgPopular').value);
-    if (!name||!price) { toast('Name and price required!','error'); return; }
-    try {
-        const res = await fetch(`${API_URL}/api/admin/pricing/add`,{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({password:PWD, service_key:svc, package_name:name, price, description:desc, features, is_popular:popular})
-        });
+      $('#formPkg').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = $('#pkgId').value;
+        const features = $('#pkgFeatures').value.split('\n').map((s) => s.trim()).filter(Boolean);
+        const payload = {
+          service_key: $('#pkgService').value,
+          package_name: $('#pkgName').value.trim(),
+          price: parseInt($('#pkgPrice').value, 10) || 0,
+          currency: $('#pkgCurrency').value.trim() || 'PKR',
+          description: $('#pkgDesc').value.trim(),
+          features,
+          is_popular: $('#pkgPopular').checked ? 1 : 0,
+          is_active: $('#pkgActive').checked ? 1 : 0,
+        };
+        const res = id
+          ? await apiFetch(`/api/admin/pricing/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+          : await apiFetch('/api/admin/pricing/add', { method: 'POST', body: JSON.stringify(payload) });
         const data = await res.json();
-        if (data.success) {
-            toast('✅ Package added!');
-            closeModal('modalAddPricing');
-            ['newPkgName','newPkgPrice','newPkgDesc','newPkgFeatures'].forEach(id=>document.getElementById(id).value='');
-            await loadPricingData();
-        } else { toast(data.detail||'Error','error'); }
-    } catch(e) { toast('Error adding package','error'); }
-}
+        if (res.ok) { closeModal('modalPkg'); toast(id ? 'Package updated!' : 'Package added!'); loadDashboard(); }
+        else toast(data.detail || 'Save failed', 'error');
+      });
 
-async function deletePricing(id, name) {
-    if (!confirm(`Delete "${name}"?`)) return;
-    try {
-        const res = await fetch(`${API_URL}/api/admin/pricing/${id}?password=${PWD}`,{method:'DELETE'});
-        const data = await res.json();
-        if (data.success) { toast('✅ Deleted'); await loadPricingData(); }
-        else { toast(data.detail||'Error','error'); }
-    } catch(e) { toast('Error deleting','error'); }
-}
+      // ===== DELEGATED ACTIONS (ZERO INLINE JS INJECTION) =====
+      document.addEventListener('click', async (e) => {
+        const closeBtn = e.target.closest('[data-close-modal]');
+        if (closeBtn) { closeModal(closeBtn.dataset.closeModal); return; }
 
-function renderContacts() {
-    const el = document.getElementById('contactsTable');
-    const d = adminData.contacts||[];
-    if (!d.length) { el.innerHTML='<p style="color:#666">No contacts yet.</p>'; return; }
-    el.innerHTML = `<table><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Service</th><th>Message</th><th>Date</th></tr></thead>
-    <tbody>${d.map(c=>`<tr><td>${c.id}</td><td>${c.name}<br><small style="color:#999">${c.email}</small></td><td>${c.phone}</td><td>${c.service}</td><td style="font-size:0.82rem">${(c.message||'').substring(0,60)}...</td><td style="font-size:0.8rem">${(c.created_at||'').split(' ')[0]}</td></tr>`).join('')}</tbody></table>`;
-}
+        const toggleSvc = e.target.closest('[data-toggle-service]');
+        if (toggleSvc) {
+          const res = await apiFetch('/api/admin/service/toggle', {
+            method: 'POST',
+            body: JSON.stringify({ service_key: toggleSvc.dataset.toggleService }),
+          });
+          if (res.ok) { const d = await res.json(); toast(`${d.service} → ${d.new_status}`); loadDashboard(); }
+          return;
+        }
 
-function renderReviews() {
-    const el = document.getElementById('reviewsTable');
-    const d = adminData.reviews||[];
-    if (!d.length) { el.innerHTML='<p style="color:#666">No reviews yet.</p>'; return; }
-    el.innerHTML = `<table><thead><tr><th>#</th><th>Client</th><th>Rating</th><th>Review</th><th>Status</th><th>Action</th></tr></thead>
-    <tbody>${d.map(r=>`<tr>
-        <td>${r.id}</td><td>${r.client_name}</td><td>${'⭐'.repeat(r.rating)}</td>
-        <td style="font-size:0.82rem;max-width:200px">${(r.review_text||'').substring(0,80)}...</td>
-        <td><span class="badge ${r.status==='approved'?'badge-approved':'badge-pending'}">${r.status}</span></td>
-        <td>${r.status!=='approved'?`<button class="btn-sm btn-approve" onclick="approveReview(${r.id})">Approve</button>`:'✓'}</td>
-    </tr>`).join('')}</tbody></table>`;
-}
+        const delSvc = e.target.closest('[data-delete-service]');
+        if (delSvc && confirm('Delete this custom service?')) {
+          const res = await apiFetch(`/api/admin/service/${encodeURIComponent(delSvc.dataset.deleteService)}`, { method: 'DELETE' });
+          if (res.ok) { toast('Service deleted', 'info'); loadDashboard(); }
+          return;
+        }
 
-async function approveReview(id) {
-    try {
-        const res = await fetch(`${API_URL}/api/admin/approve-review/${id}?password=${PWD}`);
-        if (res.ok) { toast('✅ Review approved!'); await loadAdminData(); }
-        else { toast('Error approving','error'); }
-    } catch(e) { toast('Error: '+e.message,'error'); }
-}
+        const editPkg = e.target.closest('[data-edit-pkg]');
+        if (editPkg) {
+          const pkg = (state.packages || []).find((p) => String(p.id) === editPkg.dataset.editPkg);
+          if (!pkg) return;
+          $('#pkgId').value = pkg.id;
+          $('#pkgService').value = pkg.service_key;
+          $('#pkgName').value = pkg.package_name;
+          $('#pkgPrice').value = pkg.price;
+          $('#pkgCurrency').value = pkg.currency || 'PKR';
+          $('#pkgDesc').value = pkg.description || '';
+          let feats = [];
+          try { feats = JSON.parse(pkg.features || '[]'); } catch {}
+          $('#pkgFeatures').value = Array.isArray(feats) ? feats.join('\n') : '';
+          $('#pkgPopular').checked = Boolean(pkg.is_popular);
+          $('#pkgActive').checked = Boolean(pkg.is_active);
+          $('#pkgModalTitle').textContent = 'Edit Pricing Package';
+          openModal('modalPkg');
+          return;
+        }
 
-function renderCandidates() {
-    const el = document.getElementById('candidatesTable');
-    const d = adminData.candidates||[];
-    if (!d.length) { el.innerHTML='<p style="color:#666">No candidates yet.</p>'; return; }
-    el.innerHTML = `<table><thead><tr><th>#</th><th>Name</th><th>Expertise</th><th>WhatsApp</th><th>Experience</th><th>Status</th></tr></thead>
-    <tbody>${d.map(c=>`<tr><td>${c.id}</td><td>${c.name}</td><td>${c.expertise}</td><td>${c.whatsapp}</td><td>${c.experience||'N/A'}</td><td>${c.status}</td></tr>`).join('')}</tbody></table>`;
-}
+        const delPkg = e.target.closest('[data-delete-pkg]');
+        if (delPkg && confirm('Delete this pricing package?')) {
+          const res = await apiFetch(`/api/admin/pricing/${delPkg.dataset.deletePkg}`, { method: 'DELETE' });
+          if (res.ok) { toast('Package deleted', 'info'); loadDashboard(); }
+          return;
+        }
 
-function renderVisitors() {
-    const el = document.getElementById('visitorsTable');
-    const d = adminData.visitors||[];
-    if (!d.length) { el.innerHTML='<p style="color:#666">No visitors yet.</p>'; return; }
-    el.innerHTML = `<table><thead><tr><th>IP</th><th>Page</th><th>Device</th><th>Time</th></tr></thead>
-    <tbody>${d.slice(0,30).map(v=>`<tr><td>${v.ip}</td><td>${v.page}</td><td>${v.device}</td><td style="font-size:0.8rem">${v.time}</td></tr>`).join('')}</tbody></table>`;
-}
+        const revSt = e.target.closest('[data-review-status]');
+        if (revSt) {
+          const [id, status] = revSt.dataset.reviewStatus.split(':');
+          const res = await apiFetch(`/api/admin/reviews/${id}/status`, {
+            method: 'POST',
+            body: JSON.stringify({ status }),
+          });
+          if (res.ok) { toast(`Review ${status}!`); loadDashboard(); }
+          return;
+        }
 
-if (localStorage.getItem('admin_auth')==='yes') {
-    document.getElementById('loginPage').style.display='none';
-    document.getElementById('dashboard').style.display='block';
-    loadAll();
-}
-</script>
+        const delRev = e.target.closest('[data-delete-review]');
+        if (delRev && confirm('Permanently delete this review?')) {
+          const res = await apiFetch(`/api/admin/reviews/${delRev.dataset.deleteReview}`, { method: 'DELETE' });
+          if (res.ok) { toast('Review deleted', 'info'); loadDashboard(); }
+          return;
+        }
+
+        const delLead = e.target.closest('[data-delete-lead]');
+        if (delLead && confirm('Delete this lead?')) {
+          const res = await apiFetch(`/api/admin/leads/${delLead.dataset.deleteLead}`, { method: 'DELETE' });
+          if (res.ok) { toast('Lead deleted', 'info'); loadDashboard(); }
+          return;
+        }
+
+        const delContact = e.target.closest('[data-delete-contact]');
+        if (delContact && confirm('Delete this contact inquiry?')) {
+          const res = await apiFetch(`/api/admin/contacts/${delContact.dataset.deleteContact}`, { method: 'DELETE' });
+          if (res.ok) { toast('Contact deleted', 'info'); loadDashboard(); }
+          return;
+        }
+
+        const delCand = e.target.closest('[data-delete-cand]');
+        if (delCand && confirm('Delete this applicant?')) {
+          const res = await apiFetch(`/api/admin/candidates/${delCand.dataset.deleteCand}`, { method: 'DELETE' });
+          if (res.ok) { toast('Applicant removed', 'info'); loadDashboard(); }
+          return;
+        }
+
+        const dismissUnk = e.target.closest('[data-dismiss-unknown]');
+        if (dismissUnk) {
+          const res = await apiFetch(`/api/admin/unknown-queries/${dismissUnk.dataset.dismissUnknown}`, { method: 'DELETE' });
+          if (res.ok) { toast('Dismissed', 'info'); loadDashboard(); }
+          return;
+        }
+
+        const expBtn = e.target.closest('[data-export]');
+        if (expBtn) {
+          const table = expBtn.dataset.export;
+          const res = await apiFetch(`/api/admin/export/${encodeURIComponent(table)}`);
+          if (res.ok) {
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mtechify_${table}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast(`Exported mtechify_${table}.csv`);
+          }
+        }
+      });
+
+      document.addEventListener('change', async (e) => {
+        const leadSel = e.target.closest('[data-lead-status]');
+        if (leadSel) {
+          const res = await apiFetch(`/api/admin/leads/${leadSel.dataset.leadStatus}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: leadSel.value }),
+          });
+          if (res.ok) toast(`Lead → ${leadSel.value}`);
+          return;
+        }
+
+        const candSel = e.target.closest('[data-cand-status]');
+        if (candSel) {
+          const res = await apiFetch(`/api/admin/candidates/${candSel.dataset.candStatus}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: candSel.value }),
+          });
+          if (res.ok) toast(`Applicant → ${candSel.value}`);
+        }
+      });
+
+      // Auto-restore valid session
+      (async function initSession() {
+        if (!getToken()) { showLogin(); return; }
+        try {
+          const res = await apiFetch('/api/admin/session');
+          if (res.ok) { showDash(); await loadDashboard(false); }
+          else showLogin();
+        } catch { showLogin(); }
+      })();
+    })();
+  </script>
 </body>
 </html>
