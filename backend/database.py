@@ -266,7 +266,7 @@ def init_db() -> None:
     if not DATABASE_URL.startswith("sqlite"):
         try:
             with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE services_config ALTER COLUMN icon TYPE VARCHAR(64)"))
+                conn.execute(text("ALTER TABLE service_configs ALTER COLUMN icon TYPE VARCHAR(64)"))
         except Exception as exc:
             print(f"  ℹ️  Column migration note: {exc}")
 
